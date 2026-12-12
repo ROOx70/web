@@ -575,22 +575,21 @@ app.post("/api/logout", requireLogin, (req, res) => {
 // 用户答题顺序与连击音效设置。
 app.get("/api/user/preferences", requireLogin, async (req, res) => {
     try {
-        const [rows] = await db.query("SELECT question_order, combo_sound_mode, combo_sound_id, wrong_answer_effect FROM user_preferences WHERE user_id = ? LIMIT 1", [req.session.user.id]);
+        const [rows] = await db.query("SELECT question_order, combo_sound_mode, combo_sound_id FROM user_preferences WHERE user_id = ? LIMIT 1", [req.session.user.id]);
         const [sounds] = await db.query("SELECT id, name, file_name, content_type FROM combo_sounds ORDER BY name, id");
         const [comboSoundRules] = await db.query("SELECT combo_count, sound_id FROM combo_sound_rules ORDER BY combo_count");
-        const current = rows[0] || { question_order: "sequential", combo_sound_mode: "random", combo_sound_id: null, wrong_answer_effect: "default" };
-        res.json({ success: true, data: { question_order: current.question_order, combo_sound_mode: current.combo_sound_mode, combo_sound_id: current.combo_sound_id, wrong_answer_effect: current.wrong_answer_effect || "default", combo_sound_rules: comboSoundRules.map(rule => ({ combo_count: Number(rule.combo_count), sound_id: Number(rule.sound_id) })), sounds: sounds.map(sound => ({ id: Number(sound.id), name: sound.name, url: "/uploads/combo-sounds/" + encodeURIComponent(sound.file_name), content_type: sound.content_type })) } });
+        const current = rows[0] || { question_order: "sequential", combo_sound_mode: "random", combo_sound_id: null };
+        res.json({ success: true, data: { question_order: current.question_order, combo_sound_mode: current.combo_sound_mode, combo_sound_id: current.combo_sound_id, combo_sound_rules: comboSoundRules.map(rule => ({ combo_count: Number(rule.combo_count), sound_id: Number(rule.sound_id) })), sounds: sounds.map(sound => ({ id: Number(sound.id), name: sound.name, url: "/uploads/combo-sounds/" + encodeURIComponent(sound.file_name), content_type: sound.content_type })) } });
     } catch (error) { console.error("读取用户偏好失败：", error); res.status(500).json({ success: false, message: "读取用户设置失败，请确认已执行 migrations/006_user_preferences_and_combo_sounds.sql 和 migrations/007_combo_sound_rules.sql" }); }
 });
 app.put("/api/user/preferences", requireLogin, async (req, res) => {
     const questionOrder = String(req.body.question_order || "");
-    const wrongAnswerEffect = String(req.body.wrong_answer_effect || "default");
     const soundMode = String(req.body.combo_sound_mode || "");
     const soundId = req.body.combo_sound_id === null || req.body.combo_sound_id === "" || req.body.combo_sound_id === undefined ? null : Number(req.body.combo_sound_id);
-    if (!["sequential", "random"].includes(questionOrder) || !["default", "glass"].includes(wrongAnswerEffect) || !["random", "selected", "default"].includes(soundMode) || (soundMode === "selected" && (!Number.isInteger(soundId) || soundId < 1))) return res.status(400).json({ success: false, message: "答题顺序或连击音效设置无效" });
+    if (!["sequential", "random"].includes(questionOrder) || !["random", "selected", "default"].includes(soundMode) || (soundMode === "selected" && (!Number.isInteger(soundId) || soundId < 1))) return res.status(400).json({ success: false, message: "答题顺序或连击音效设置无效" });
     try {
         if (soundMode === "selected") { const [sounds] = await db.query("SELECT id FROM combo_sounds WHERE id = ? LIMIT 1", [soundId]); if (!sounds.length) return res.status(400).json({ success: false, message: "所选连击音效不存在" }); }
-        await db.query("INSERT INTO user_preferences (user_id, question_order, wrong_answer_effect, combo_sound_mode, combo_sound_id) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE question_order = VALUES(question_order), wrong_answer_effect = VALUES(wrong_answer_effect), combo_sound_mode = VALUES(combo_sound_mode), combo_sound_id = VALUES(combo_sound_id)", [req.session.user.id, questionOrder, wrongAnswerEffect, soundMode, soundMode === "selected" ? soundId : null]);
+        await db.query("INSERT INTO user_preferences (user_id, question_order, combo_sound_mode, combo_sound_id) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE question_order = VALUES(question_order), combo_sound_mode = VALUES(combo_sound_mode), combo_sound_id = VALUES(combo_sound_id)", [req.session.user.id, questionOrder, soundMode, soundMode === "selected" ? soundId : null]);
         res.json({ success: true, message: "用户设置已保存" });
     } catch (error) { console.error("保存用户偏好失败：", error); res.status(500).json({ success: false, message: "保存用户设置失败，请确认数据库迁移已执行" }); }
 });

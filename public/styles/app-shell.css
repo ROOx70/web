@@ -42,6 +42,14 @@ input, select, textarea { accent-color: var(--accent); }
 /* Landing and account panels */
 .header { min-height: 72px; background: color-mix(in srgb, var(--panel) 92%, transparent); backdrop-filter: blur(14px); }
 .home-logo { letter-spacing: -.04em; }
+.home-logo::before { content: "答"; }
+.home-logo::before, .site-brand-mark { display: inline-grid; place-items: center; width: 36px; height: 36px; margin-right: 10px; border-radius: 12px; color: #fff; background: linear-gradient(145deg, #687bec, #4857c1); font-size: 16px; font-weight: 850; vertical-align: middle; }
+.site-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.site-brand { display: inline-flex; align-items: center; min-width: max-content; color: var(--text); font-size: 15px; font-weight: 800; letter-spacing: -.02em; text-decoration: none; }
+.site-brand-mark { flex: 0 0 36px; margin-right: 10px; }
+.site-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.site-back { min-height: 40px; display: inline-flex; align-items: center; padding: 0 13px; border: 1px solid var(--border); border-radius: 10px; color: var(--muted); background: var(--panel); font-weight: 650; text-decoration: none; }
+.site-actions button { border: 1px solid var(--border); background: var(--panel); }
 .settings-link { background: var(--panel); }
 .container:not(.scores-shell) { color: var(--text); }
 .card, .content-panel, .panel, .score-panel, .settings-card { box-shadow: var(--shadow-card); }
@@ -67,6 +75,11 @@ input, select, textarea { accent-color: var(--accent); }
 .subject-card h2 { max-width: calc(100% - 28px); font-size: 20px; letter-spacing: -.02em; }
 .subject-card p { margin: 0 0 20px; line-height: 1.55; }
 .subject-card span { display: inline-flex; align-items: center; gap: 7px; }
+.card:not(:first-child) h2 { display: flex; align-items: center; gap: 10px; }
+.card:not(:first-child) h2::before { content: "↗"; display: inline-grid; place-items: center; width: 34px; height: 34px; flex: 0 0 34px; border-radius: 11px; color: var(--accent); background: var(--soft); font-size: 17px; }
+.card:nth-child(2) h2::before { content: "◷"; }
+.card:nth-child(3) h2::before { content: "↺"; }
+.card:nth-child(4) h2::before { content: "↗"; }
 
 /* Practice flow */
 .topbar { min-height: 52px; }
@@ -138,6 +151,10 @@ body:has(.shell > .layout) { padding: 24px; }
   .scores-header > button { width: 100%; }
   .section-title { align-items: flex-start; }
   .history-table { font-size: 13px; }
+  .site-header { align-items: center; flex-wrap: wrap; gap: 10px; }
+  .site-actions { gap: 7px; }
+  .site-actions button, .site-back { min-height: 38px; padding-inline: 10px; font-size: 13px; }
+  .site-brand { font-size: 14px; }
 }
 @media (max-width: 650px) {
   .card:first-child { align-items: flex-start; flex-direction: column; }

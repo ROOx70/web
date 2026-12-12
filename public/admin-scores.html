@@ -10,7 +10,7 @@ body{padding:0 18px}.scores-shell{max-width:1080px;margin:32px auto}.scores-head
 </style><style>
 .student-list{overflow-x:auto}.student-progress-table{min-width:760px}.student-progress-table th:first-child,.student-progress-table td:first-child{min-width:175px;background:var(--panel)}.student-name-button{min-height:36px;padding:2px 0;color:var(--accent);background:transparent;text-align:left}.student-overall-stats{font-size:12px;line-height:1.5}.topic-status-list{margin:5px 0 10px;padding-left:18px;line-height:1.6}.topic-status-list li{padding:1px 0}.topic-status-list.in-progress{color:var(--muted)}
 </style><link rel="stylesheet" href="/styles/app-shell.css"></head>
-<body><main class="scores-shell"><header class="scores-header"><div><a href="/index.html">← 返回首页</a><h1>学生成绩</h1></div><button id="exportButton" type="button">导出所选班级 Excel 表</button></header>
+<body><main class="scores-shell"><header class="scores-header"><div><a class="site-brand" href="/index.html"><span class="site-brand-mark" aria-hidden="true">答</span><span>在线答题系统</span></a><h1>学生成绩</h1></div><button id="exportButton" type="button">导出所选班级 Excel 表</button></header>
 <p id="notice" role="status">正在验证管理员权限…</p>
 <section class="score-panel"><div class="section-title"><h2>选择导出班级</h2><label><input id="selectAllClasses" type="checkbox"> 全选</label></div><div id="classChecks" class="export-selection"></div></section>
 <section class="score-panel"><h2 id="listTitle">班级</h2><p class="muted">进入班级后按学生和科目查看专项进度。完成目标按科目出题规则计算，并统计答对的不同题目数；点击学生姓名可查看逐题答题历史。</p><div id="classList" class="class-grid"></div><div id="studentList" class="student-list" hidden></div><div id="history"></div></section></main>

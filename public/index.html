@@ -7,7 +7,6 @@
     <title>在线答题系统</title>
         <script src="/theme-boot.js"></script>
     <link rel="stylesheet" href="/index.css">
-    <link rel="stylesheet" href="/wrong-answer-effects.css">
     <link rel="stylesheet" href="/styles/color-themes.css">
     <link rel="stylesheet" href="/styles/app-shell.css">
     <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=1">
@@ -65,7 +64,6 @@ let authMode="login";
 let afterAuth="home";
 let currentUser=null;
 let wrongPracticeQuestions=[];
-let wrongAnswerEffect="default";
 let practiceSessionQuestions=[];
 let practiceSessionTotal=0;
 let practiceAnsweredCount=0;
@@ -113,10 +111,7 @@ async function openUserPanel(mode) {
     panel.scrollIntoView({behavior:"smooth",block:"start"});
     try {
         const endpoint=mode==="scores"?"/api/exams":mode==="wrong"?"/api/wrong-answers":"/api/leaderboard";
-        // Rule #14: fetch preferences beside wrong-book records.
-        const preferenceRequest=mode==="wrong"?fetch("/api/user/preferences").catch(()=>null):Promise.resolve(null);
-        const [response,prefResponse]=await Promise.all([fetch(endpoint),preferenceRequest]);
-        if(mode==="wrong"&&prefResponse?.ok){const prefPayload=await prefResponse.json();wrongAnswerEffect=prefPayload.data?.wrong_answer_effect||"default";}
+        const response=await fetch(endpoint);
         const payload=await response.json();
         if(response.status===401){message.textContent="请先登录后查看";openLogin(mode);return;}
         if(!response.ok||!payload.success)throw new Error(payload.message||"加载失败");
@@ -231,13 +226,7 @@ async function answerPracticeQuestion(answer,selectedButton){
     if(isCorrect){
         wrongPracticeQuestions=wrongPracticeQuestions.filter(question=>Number(question.question_id)!==Number(item.question_id));
         practiceSessionQuestions=practiceSessionQuestions.filter(question=>Number(question.question_id)!==Number(item.question_id));practiceCurrentRemoved=true;
-        document.querySelectorAll(`.review-item[data-question-id="${String(item.question_id)}"]`).forEach(node=>{
-            if(wrongAnswerEffect!=="default"){
-                node.classList.add("is-correct");
-                // Rule #12: filter bubbled child animations, listen once per event, and retain a timeout fallback.
-                const cleanup=()=>{node.remove();};const onEnd=event=>{if(event.target===node&&event.animationName.startsWith("glass-card-")){cleanup();return;}node.addEventListener("animationend",onEnd,{once:true});};const onCancel=event=>{if(event.target===node&&event.animationName.startsWith("glass-card-")){cleanup();return;}node.addEventListener("animationcancel",onCancel,{once:true});};node.addEventListener("animationend",onEnd,{once:true});node.addEventListener("animationcancel",onCancel,{once:true});window.setTimeout(cleanup,2500);
-            } else node.remove();
-        });
+        document.querySelectorAll(`.review-item[data-question-id="${String(item.question_id)}"]`).forEach(node=>node.remove());
         const practiceButton=document.querySelector(".practice-start");
         if(practiceButton){practiceButton.textContent=wrongPracticeQuestions.length?`继续练习错题（${wrongPracticeQuestions.length} 道）`:"错题已全部掌握";practiceButton.disabled=!wrongPracticeQuestions.length;}
     }
