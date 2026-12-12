@@ -695,7 +695,12 @@ app.get("/api/questions", async (req, res) => {
             });
         }
 
+        const favoritesOnly = req.query.favorites === "1";
         const subjectId = req.query.subject_id ? Number(req.query.subject_id) : null;
+        const questionType = ["choice", "true_false"].includes(String(req.query.type || "")) ? String(req.query.type) : "all";
+        const requestedCount = Number(req.query.count);
+        const requestedLimit = Number.isInteger(requestedCount) && requestedCount > 0 ? Math.min(requestedCount, 1000) : null;
+        if (!favoritesOnly && subjectId === null) return res.status(400).json({ success: false, message: "请选择科目" });
         if (subjectId !== null && (!Number.isInteger(subjectId) || subjectId < 1)) return res.status(400).json({ success: false, message: "科目无效" });
         const topicId = req.query.topic_id ? Number(req.query.topic_id) : null;
         if (topicId !== null && (!Number.isInteger(topicId) || topicId < 1 || subjectId === null)) return res.status(400).json({ success: false, message: "内容目录无效" });
@@ -723,8 +728,19 @@ app.get("/api/questions", async (req, res) => {
         filters.push("is_active = 1");
         if (subjectId !== null) { filters.push("subject_id = ?"); filterParams.push(subjectId); }
         if (topicId !== null) { filters.push("topic_id = ?"); filterParams.push(topicId); }
+        if (questionType === "choice") filters.push("option_c IS NOT NULL AND TRIM(option_c) <> '' AND option_d IS NOT NULL AND TRIM(option_d) <> ''");
+        if (questionType === "true_false") filters.push("(option_c IS NULL OR TRIM(option_c) = '') AND (option_d IS NULL OR TRIM(option_d) = '')");
+        if (favoritesOnly) filters.push("EXISTS (SELECT 1 FROM user_favorites f WHERE f.user_id = ? AND f.question_id = questions.id)");
+        if (favoritesOnly) filterParams.push(req.session.user.id);
         const subjectFilter = filters.length ? `WHERE ${filters.join(" AND ")}` : "";
-        if (mode === "all") {
+        const limit = requestedLimit || Math.min(Math.max(questionCount, 1), 1000);
+        if (favoritesOnly) {
+            [questions] = await db.query(
+                `SELECT id, question, option_a, option_b, option_c, option_d, 1 AS is_favorite
+                 FROM questions ${subjectFilter} ORDER BY ${orderMode === "random" ? "RAND()" : "id ASC"}${requestedLimit ? ` LIMIT ${limit}` : ""}`,
+                filterParams
+            );
+        } else if (mode === "all" && !requestedLimit) {
             [questions] = await db.query(
                 `SELECT id, question, option_a, option_b, option_c, option_d
                  FROM questions ${subjectFilter} ORDER BY ${orderMode === "random" ? "RAND()" : "id ASC"}`,
@@ -742,7 +758,6 @@ app.get("/api/questions", async (req, res) => {
                 selectedParams
             );
         } else {
-            const limit = Math.min(Math.max(questionCount, 1), 1000);
             if (orderMode === "random") {
                 [questions] = await db.query(
                     `SELECT id, question, option_a, option_b, option_c, option_d
@@ -760,10 +775,16 @@ app.get("/api/questions", async (req, res) => {
             }
         }
 
-        res.json({
-            success: true,
-            data: questions
-        });
+        if (requestedLimit && questions.length > requestedLimit) questions = questions.slice(0, requestedLimit);
+        if (!favoritesOnly) {
+            const ids = questions.map(item => Number(item.id));
+            if (ids.length) {
+                const [favoriteRows] = await db.query("SELECT question_id FROM user_favorites WHERE user_id = ? AND question_id IN (" + ids.map(() => "?").join(",") + ")", [req.session.user.id, ...ids]);
+                const favoriteIds = new Set(favoriteRows.map(row => Number(row.question_id)));
+                questions.forEach(item => { item.is_favorite = favoriteIds.has(Number(item.id)) ? 1 : 0; });
+            }
+        }
+        res.json({ success: true, data: questions });
 
     } catch (error) {
 
@@ -774,6 +795,33 @@ app.get("/api/questions", async (req, res) => {
             message: "获取题目失败"
         });
     }
+});
+
+app.get("/api/favorites", requireLogin, async (req, res) => {
+    try {
+        const [rows] = await db.query(
+            `SELECT q.id AS question_id, q.subject_id, s.name AS subject_name, q.topic_id, t.name AS topic_name,
+                    q.question, q.option_a, q.option_b, q.option_c, q.option_d, q.explanation, f.created_at
+             FROM user_favorites f JOIN questions q ON q.id = f.question_id
+             JOIN subjects s ON s.id = q.subject_id LEFT JOIN topics t ON t.id = q.topic_id
+             WHERE f.user_id = ? AND q.is_active = 1 ORDER BY f.created_at DESC`,
+            [req.session.user.id]
+        );
+        res.json({ success: true, data: rows });
+    } catch (error) { console.error("读取收藏题目失败：", error); res.status(500).json({ success: false, message: "读取收藏夹失败，请确认已执行 migrations/013_learning_features.sql" }); }
+});
+
+app.post("/api/questions/:questionId/favorite", requireLogin, async (req, res) => {
+    const questionId = Number(req.params.questionId);
+    const favorite = req.body.favorite !== false;
+    if (!Number.isInteger(questionId) || questionId < 1) return res.status(400).json({ success: false, message: "题目编号无效" });
+    try {
+        const [questions] = await db.query("SELECT id FROM questions WHERE id = ? AND is_active = 1 LIMIT 1", [questionId]);
+        if (!questions.length) return res.status(404).json({ success: false, message: "题目不存在或已归档" });
+        if (favorite) await db.query("INSERT IGNORE INTO user_favorites (user_id, question_id) VALUES (?, ?)", [req.session.user.id, questionId]);
+        else await db.query("DELETE FROM user_favorites WHERE user_id = ? AND question_id = ?", [req.session.user.id, questionId]);
+        res.json({ success: true, is_favorite: favorite });
+    } catch (error) { console.error("更新收藏状态失败：", error); res.status(500).json({ success: false, message: "更新收藏失败，请确认已执行 migrations/013_learning_features.sql" }); }
 });
 
 // 单题校验在服务器端完成，不向题目列表暴露正确答案
@@ -796,10 +844,13 @@ app.post("/api/questions/:questionId/check", async (req, res) => {
                 [req.session.user.id, questionId, answer]
             );
             await db.query(
-                `INSERT INTO user_question_progress (user_id, question_id, mastered) VALUES (?, ?, 0)
-                 ON DUPLICATE KEY UPDATE mastered = 0, updated_at = CURRENT_TIMESTAMP`,
+                `INSERT INTO user_question_progress (user_id, question_id, mastered, attempt_count, correct_count, last_attempt_at, next_review_at)
+                 VALUES (?, ?, 0, 1, 0, NOW(), NOW())
+                 ON DUPLICATE KEY UPDATE attempt_count = attempt_count + 1, last_attempt_at = NOW(), mastered = 0, next_review_at = NOW(), review_count = 0, updated_at = CURRENT_TIMESTAMP`,
                 [req.session.user.id, questionId]
             );
+        } else {
+            await db.query("UPDATE user_question_progress SET attempt_count = attempt_count + 1, correct_count = correct_count + 1, last_attempt_at = NOW(), updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND question_id = ?", [req.session.user.id, questionId]);
         }
         res.json({ success: true, is_correct: isCorrect });
     } catch (error) {
@@ -943,11 +994,22 @@ app.post("/api/submit-exam", requireLogin, async (req, res) => {
                     item.is_correct
                 ]
             );
-            if (!item.is_correct) {
+            if (req.body.mode === "exam") {
+                if (item.is_correct) {
+                    await connection.query("UPDATE user_question_progress SET attempt_count = attempt_count + 1, correct_count = correct_count + 1, last_attempt_at = NOW(), updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND question_id = ?", [req.session.user.id, item.question_id]);
+                } else {
+                    await connection.query(
+                        `INSERT INTO user_question_progress (user_id, question_id, mastered, attempt_count, correct_count, last_attempt_at, next_review_at, review_count)
+                         VALUES (?, ?, 0, 1, 0, NOW(), NOW(), 0)
+                         ON DUPLICATE KEY UPDATE attempt_count = attempt_count + 1, last_attempt_at = NOW(), mastered = 0, next_review_at = NOW(), review_count = 0, updated_at = CURRENT_TIMESTAMP`,
+                        [req.session.user.id, item.question_id]
+                    );
+                }
+            } else if (!item.is_correct) {
                 await connection.query(
-                    `INSERT INTO user_question_progress (user_id, question_id, mastered)
-                     VALUES (?, ?, 0)
-                     ON DUPLICATE KEY UPDATE mastered = 0, updated_at = CURRENT_TIMESTAMP`,
+                    `INSERT INTO user_question_progress (user_id, question_id, mastered, attempt_count, correct_count, last_attempt_at, next_review_at, review_count)
+                     VALUES (?, ?, 0, 1, 0, NOW(), NOW(), 0)
+                     ON DUPLICATE KEY UPDATE attempt_count = GREATEST(attempt_count, 1), mastered = 0, last_attempt_at = NOW(), next_review_at = NOW(), review_count = 0, updated_at = CURRENT_TIMESTAMP`,
                     [req.session.user.id, item.question_id]
                 );
             }
@@ -1059,7 +1121,9 @@ app.get("/api/wrong-answers", requireLogin, async (req, res) => {
             `SELECT wrong_rows.exam_id, wrong_rows.exam_date, wrong_rows.question_id,
                     wrong_rows.question, wrong_rows.option_a, wrong_rows.option_b,
                     wrong_rows.option_c, wrong_rows.option_d, wrong_rows.explanation,
-                    wrong_rows.user_answer, wrong_rows.correct_answer
+                    wrong_rows.user_answer, wrong_rows.correct_answer,
+                    COALESCE(progress.review_count, 0) AS review_count, progress.next_review_at,
+                    CASE WHEN progress.next_review_at IS NULL OR progress.next_review_at <= NOW() THEN 1 ELSE 0 END AS review_due
              FROM (
                  SELECT ar.exam_id, er.created_at AS exam_date, ar.question_id, q.question,
                         q.option_a, q.option_b, q.option_c, q.option_d, q.explanation,
@@ -1081,11 +1145,10 @@ app.get("/api/wrong-answers", requireLogin, async (req, res) => {
                        WHERE er.user_id = wa.user_id AND ar.question_id = wa.question_id AND ar.is_correct = 0
                    )
              ) AS wrong_rows
-             WHERE NOT EXISTS (
-                 SELECT 1 FROM user_question_progress p
-                 WHERE p.user_id = ? AND p.question_id = wrong_rows.question_id AND p.mastered = 1
-             )
-             ORDER BY wrong_rows.exam_date DESC, wrong_rows.exam_id DESC, wrong_rows.record_id ASC`,
+             LEFT JOIN user_question_progress progress ON progress.user_id = ? AND progress.question_id = wrong_rows.question_id
+             WHERE COALESCE(progress.mastered, 0) = 0
+             ORDER BY CASE WHEN progress.next_review_at IS NULL OR progress.next_review_at <= NOW() THEN 0 ELSE 1 END,
+                      progress.next_review_at ASC, wrong_rows.exam_date DESC, wrong_rows.exam_id DESC, wrong_rows.record_id ASC`,
             [req.session.user.id, req.session.user.id, req.session.user.id]
         );
         res.json({ success: true, data: wrongAnswers });
@@ -1118,17 +1181,121 @@ app.post("/api/wrong-answers/:questionId/practice", requireLogin, async (req, re
         if (!rows.length) return res.status(404).json({ success: false, message: "题目不存在" });
         if ((answer === "C" && !String(rows[0].option_c || "").trim()) || (answer === "D" && !String(rows[0].option_d || "").trim())) return res.status(400).json({ success: false, message: "该题没有此选项" });
         const isCorrect = answer === String(rows[0].answer).toUpperCase();
+        const [progressRows] = await db.query("SELECT review_count FROM user_question_progress WHERE user_id = ? AND question_id = ? LIMIT 1", [req.session.user.id, questionId]);
+        const previousReviews = Number(progressRows[0]?.review_count || 0);
+        const reviewCount = isCorrect ? previousReviews + 1 : 0;
+        const mastered = isCorrect && reviewCount >= 3;
+        const reviewDays = reviewCount === 1 ? 1 : reviewCount === 2 ? 3 : 7;
+        const nextReviewAt = mastered ? null : isCorrect ? new Date(Date.now() + reviewDays * 86400000) : new Date();
         await db.query(
-            `INSERT INTO user_question_progress (user_id, question_id, mastered)
-             VALUES (?, ?, ?)
-             ON DUPLICATE KEY UPDATE mastered = VALUES(mastered), updated_at = CURRENT_TIMESTAMP`,
-            [req.session.user.id, questionId, isCorrect ? 1 : 0]
+            `INSERT INTO user_question_progress
+                 (user_id, question_id, mastered, attempt_count, correct_count, last_attempt_at, next_review_at, review_count)
+             VALUES (?, ?, ?, 1, ?, NOW(), ?, ?)
+             ON DUPLICATE KEY UPDATE
+                 mastered = VALUES(mastered), attempt_count = attempt_count + 1,
+                 correct_count = correct_count + VALUES(correct_count), last_attempt_at = NOW(),
+                 next_review_at = VALUES(next_review_at), review_count = VALUES(review_count),
+                 updated_at = CURRENT_TIMESTAMP`,
+            [req.session.user.id, questionId, mastered ? 1 : 0, isCorrect ? 1 : 0, nextReviewAt, reviewCount]
         );
-        res.json({ success: true, is_correct: isCorrect });
+        res.json({ success: true, is_correct: isCorrect, review_count: reviewCount, mastered, next_review_at: nextReviewAt });
     } catch (error) {
         console.error("提交错题练习失败：", error);
         res.status(500).json({ success: false, message: "练习结果保存失败，请确认数据库迁移已执行" });
     }
+});
+
+app.get("/api/user/learning-stats", requireLogin, async (req, res) => {
+    try {
+        const userId = req.session.user.id;
+        const [[summary]] = await db.query(
+            `SELECT COUNT(DISTINCT e.id) AS exam_count, COALESCE(SUM(ar.is_correct), 0) AS correct_count, COUNT(ar.id) AS answer_count
+             FROM exam_records e LEFT JOIN answer_records ar ON ar.exam_id = e.id WHERE e.user_id = ?`, [userId]
+        );
+        const [[reviews]] = await db.query(
+            `SELECT COUNT(*) AS unresolved_count,
+                    SUM(CASE WHEN p.next_review_at IS NULL OR p.next_review_at <= NOW() THEN 1 ELSE 0 END) AS due_count
+             FROM user_question_progress p WHERE p.user_id = ? AND p.mastered = 0 AND p.attempt_count > 0`, [userId]
+        );
+        const [weakSubjects] = await db.query(
+            `SELECT s.id AS subject_id, s.name AS subject_name, COUNT(ar.id) AS answered_count,
+                    SUM(ar.is_correct = 0) AS wrong_count, ROUND(100 * SUM(ar.is_correct) / NULLIF(COUNT(ar.id), 0)) AS accuracy
+             FROM answer_records ar JOIN exam_records e ON e.id = ar.exam_id
+             JOIN questions q ON q.id = ar.question_id JOIN subjects s ON s.id = q.subject_id
+             WHERE e.user_id = ? GROUP BY s.id, s.name ORDER BY accuracy ASC, answered_count DESC LIMIT 5`, [userId]
+        );
+        const [weakQuestions] = await db.query(
+            `SELECT p.question_id, q.question, s.name AS subject_name, t.name AS topic_name,
+                    p.attempt_count, p.correct_count, p.review_count, p.next_review_at,
+                    ROUND(100 * p.correct_count / NULLIF(p.attempt_count, 0)) AS accuracy
+             FROM user_question_progress p JOIN questions q ON q.id = p.question_id
+             JOIN subjects s ON s.id = q.subject_id LEFT JOIN topics t ON t.id = q.topic_id
+             WHERE p.user_id = ? AND p.mastered = 0 AND p.attempt_count > 0
+             ORDER BY (p.next_review_at IS NULL OR p.next_review_at <= NOW()) DESC, accuracy ASC, p.attempt_count DESC LIMIT 8`, [userId]
+        );
+        res.json({ success: true, data: {
+            exam_count: Number(summary.exam_count || 0), answer_count: Number(summary.answer_count || 0),
+            correct_count: Number(summary.correct_count || 0), unresolved_count: Number(reviews.unresolved_count || 0),
+            due_count: Number(reviews.due_count || 0), weak_subjects: weakSubjects, weak_questions: weakQuestions
+        }});
+    } catch (error) { console.error("读取学习分析失败：", error); res.status(500).json({ success: false, message: "读取学习分析失败，请确认已执行 migrations/013_learning_features.sql" }); }
+});
+
+app.get("/api/user/backup", requireLogin, async (req, res) => {
+    try {
+        const userId = req.session.user.id;
+        const [[preferences]] = await db.query("SELECT question_order, combo_sound_mode, combo_sound_id FROM user_preferences WHERE user_id = ? LIMIT 1", [userId]);
+        const [favorites] = await db.query("SELECT question_id FROM user_favorites WHERE user_id = ? ORDER BY question_id", [userId]);
+        const [wrongAnswers] = await db.query("SELECT question_id, user_answer FROM user_wrong_answers WHERE user_id = ? ORDER BY question_id", [userId]);
+        const [progress] = await db.query("SELECT question_id, mastered, attempt_count, correct_count, next_review_at, review_count FROM user_question_progress WHERE user_id = ? ORDER BY question_id", [userId]);
+        res.json({ success: true, data: { format: "quiz-user-backup", version: 1, exported_at: new Date().toISOString(), preferences: preferences || { question_order: "sequential", combo_sound_mode: "random", combo_sound_id: null }, favorites: favorites.map(row => Number(row.question_id)), wrong_answers: wrongAnswers, progress } });
+    } catch (error) { console.error("导出个人备份失败：", error); res.status(500).json({ success: false, message: "导出个人备份失败，请确认已执行 migrations/013_learning_features.sql" }); }
+});
+
+app.post("/api/user/backup/restore", requireLogin, async (req, res) => {
+    const backup = req.body;
+    if (!backup || backup.format !== "quiz-user-backup" || backup.version !== 1) return res.status(400).json({ success: false, message: "备份文件格式或版本无效" });
+    const favorites = Array.isArray(backup.favorites) ? [...new Set(backup.favorites.map(Number))] : [];
+    const wrongAnswers = Array.isArray(backup.wrong_answers) ? backup.wrong_answers.slice(0, 10000) : [];
+    const progress = Array.isArray(backup.progress) ? backup.progress.slice(0, 10000) : [];
+    if (wrongAnswers.some(row => !row || typeof row !== "object") || progress.some(row => !row || typeof row !== "object")) return res.status(400).json({ success: false, message: "备份中的复习数据格式无效" });
+    const questionIds = [...favorites, ...wrongAnswers.map(row => Number(row.question_id)), ...progress.map(row => Number(row.question_id))];
+    if (favorites.length > 10000 || (backup.wrong_answers?.length || 0) > 10000 || (backup.progress?.length || 0) > 10000 || questionIds.some(id => !Number.isInteger(id) || id < 1)) return res.status(400).json({ success: false, message: "备份中的题目数据无效或过多" });
+    const userId = req.session.user.id;
+    let connection;
+    try {
+        connection = await db.getConnection(); await connection.beginTransaction();
+        for (const questionId of favorites) await connection.query("INSERT IGNORE INTO user_favorites (user_id, question_id) SELECT ?, id FROM questions WHERE id = ? AND is_active = 1", [userId, questionId]);
+        for (const row of wrongAnswers) {
+            const answer = String(row.user_answer || "A").toUpperCase();
+            if (["A", "B", "C", "D"].includes(answer)) await connection.query("INSERT IGNORE INTO user_wrong_answers (user_id, question_id, user_answer) SELECT ?, id, ? FROM questions WHERE id = ?", [userId, answer, Number(row.question_id)]);
+        }
+        for (const row of progress) {
+            const questionId = Number(row.question_id), attempts = Math.min(Math.max(Number(row.attempt_count) || 0, 0), 1000000);
+            const reviewCount = Math.min(Math.max(Number(row.review_count) || 0, 0), 3), correct = Math.min(Math.max(Number(row.correct_count) || 0, 0), attempts);
+            const mastered = Boolean(row.mastered) && reviewCount >= 3 ? 1 : 0;
+            await connection.query(
+                `INSERT INTO user_question_progress (user_id, question_id, mastered, attempt_count, correct_count, next_review_at, review_count)
+                 SELECT ?, q.id, ?, ?, ?, ?, ? FROM questions q WHERE q.id = ?
+                 ON DUPLICATE KEY UPDATE mastered = GREATEST(mastered, VALUES(mastered)), attempt_count = GREATEST(attempt_count, VALUES(attempt_count)),
+                    correct_count = GREATEST(correct_count, VALUES(correct_count)), next_review_at = COALESCE(next_review_at, VALUES(next_review_at)),
+                    review_count = GREATEST(review_count, VALUES(review_count))`,
+                [userId, mastered, attempts, correct, row.next_review_at || null, reviewCount, questionId]
+            );
+        }
+        const prefs = backup.preferences || {};
+        if (["sequential", "random"].includes(prefs.question_order) && ["random", "selected", "default"].includes(prefs.combo_sound_mode)) {
+            let soundId = null;
+            if (prefs.combo_sound_mode === "selected") {
+                const candidate = Number(prefs.combo_sound_id);
+                if (Number.isInteger(candidate) && candidate > 0) { const [sounds] = await connection.query("SELECT id FROM combo_sounds WHERE id = ? LIMIT 1", [candidate]); if (sounds.length) soundId = candidate; }
+            }
+            const soundMode = prefs.combo_sound_mode === "selected" && !soundId ? "random" : prefs.combo_sound_mode;
+            await connection.query("INSERT INTO user_preferences (user_id, question_order, combo_sound_mode, combo_sound_id) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE question_order = VALUES(question_order), combo_sound_mode = VALUES(combo_sound_mode), combo_sound_id = VALUES(combo_sound_id)", [userId, prefs.question_order, soundMode, soundId]);
+        }
+        await connection.commit(); res.json({ success: true, message: "个人数据已合并恢复；成绩记录保持不变" });
+    } catch (error) { if (connection) await connection.rollback().catch(() => {}); console.error("恢复个人备份失败：", error); res.status(500).json({ success: false, message: "恢复备份失败，请确认题目数据仍存在且迁移已执行" }); }
+    finally { if (connection) connection.release(); }
 });
 
 // 管理员：科目和题库管理
@@ -1424,6 +1591,102 @@ app.delete("/api/admin/subjects/:id", requireAdmin, async (req, res) => {
         if (!result.affectedRows) return res.status(404).json({ success: false, message: "科目不存在" });
         res.json({ success: true });
     } catch (error) { res.status(error.code === "ER_ROW_IS_REFERENCED_2" ? 409 : 500).json({ success: false, message: error.code === "ER_ROW_IS_REFERENCED_2" ? "该科目仍有题目，请先移走或删除题目" : "删除科目失败" }); }
+});
+
+app.get("/api/admin/question-bank/backup", requireAdmin, async (_req, res) => {
+    try {
+        const [subjects] = await db.query("SELECT id, name, description FROM subjects ORDER BY id");
+        const [topics] = await db.query("SELECT t.id, s.name AS subject_name, t.name, t.description, t.sort_order FROM topics t JOIN subjects s ON s.id = t.subject_id ORDER BY t.subject_id, t.sort_order, t.id");
+        const [questions] = await db.query(
+            `SELECT s.name AS subject_name, t.name AS topic_name, q.question, q.option_a, q.option_b, q.option_c, q.option_d, q.answer, q.explanation, q.is_active
+             FROM questions q JOIN subjects s ON s.id = q.subject_id LEFT JOIN topics t ON t.id = q.topic_id ORDER BY q.id`
+        );
+        const [quizSettings] = await db.query("SELECT s.name AS subject_name, cfg.selection_mode, cfg.question_count FROM subject_quiz_settings cfg JOIN subjects s ON s.id = cfg.subject_id ORDER BY s.id");
+        const [selectedQuestions] = await db.query("SELECT s.name AS subject_name, q.question FROM subject_quiz_questions selected JOIN subjects s ON s.id = selected.subject_id JOIN questions q ON q.id = selected.question_id ORDER BY s.id, q.id");
+        res.json({ success: true, data: { format: "quiz-question-bank", version: 1, exported_at: new Date().toISOString(), subjects, topics, questions, quiz_settings: quizSettings, selected_questions: selectedQuestions } });
+    } catch (error) { console.error("导出题库备份失败：", error); res.status(500).json({ success: false, message: "导出题库备份失败" }); }
+});
+
+app.post("/api/admin/question-bank/restore", requireAdmin, async (req, res) => {
+    const backup = req.body;
+    if (!backup || backup.format !== "quiz-question-bank" || backup.version !== 1 || !Array.isArray(backup.subjects) || !Array.isArray(backup.topics) || !Array.isArray(backup.questions) || backup.questions.length > 10000 || backup.subjects.length > 500 || backup.topics.length > 5000 || (backup.quiz_settings && !Array.isArray(backup.quiz_settings)) || (backup.selected_questions && !Array.isArray(backup.selected_questions)) || (backup.quiz_settings?.length || 0) > 500 || (backup.selected_questions?.length || 0) > 10000) return res.status(400).json({ success: false, message: "题库备份格式无效或数据量过大" });
+    let connection;
+    try {
+        connection = await db.getConnection(); await connection.beginTransaction();
+        const subjectIds = new Map();
+        for (const subject of backup.subjects) {
+            const name = String(subject.name || "").trim();
+            if (!name || name.length > 100) throw new Error("备份中包含无效科目名称");
+            const [existing] = await connection.query("SELECT id FROM subjects WHERE name = ? LIMIT 1", [name]);
+            if (existing.length) subjectIds.set(name, Number(existing[0].id));
+            else { const [created] = await connection.query("INSERT INTO subjects (name, description) VALUES (?, ?)", [name, String(subject.description || "").slice(0, 255)]); subjectIds.set(name, Number(created.insertId)); }
+        }
+        const topicIds = new Map();
+        for (const topic of backup.topics) {
+            const subjectName = String(topic.subject_name || "").trim(), name = String(topic.name || "").trim(), subjectId = subjectIds.get(subjectName);
+            if (!subjectId || !name || name.length > 100) throw new Error("备份中包含无效目录或关联科目");
+            const [existing] = await connection.query("SELECT id FROM topics WHERE subject_id = ? AND name = ? LIMIT 1", [subjectId, name]);
+            if (existing.length) topicIds.set(`${subjectName}\u0000${name}`, Number(existing[0].id));
+            else { const [created] = await connection.query("INSERT INTO topics (subject_id, name, description, sort_order) VALUES (?, ?, ?, ?)", [subjectId, name, String(topic.description || "").slice(0, 255), Number(topic.sort_order) || 0]); topicIds.set(`${subjectName}\u0000${name}`, Number(created.insertId)); }
+        }
+        let imported = 0, skipped = 0;
+        for (const row of backup.questions) {
+            const subjectName = String(row.subject_name || "").trim(), subjectId = subjectIds.get(subjectName);
+            const topicName = String(row.topic_name || "").trim(), topicId = topicName ? topicIds.get(`${subjectName}\u0000${topicName}`) : null;
+            if (!subjectId || (topicName && !topicId)) throw new Error("备份題目关联的科目或目录不存在");
+            const q = validateQuestion({ ...row, subject_id: subjectId, topic_id: topicId || null });
+            if (!q) throw new Error("题库备份中包含无效题目：" + String(row.question || "（题干为空）").slice(0, 60));
+            const [existing] = await connection.query("SELECT id FROM questions WHERE subject_id = ? AND question = ? LIMIT 1", [subjectId, q.question]);
+            if (existing.length) { skipped++; continue; }
+            await connection.query("INSERT INTO questions (subject_id, topic_id, question, option_a, option_b, option_c, option_d, answer, explanation, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [q.subject_id, q.topic_id, q.question, q.option_a, q.option_b, q.option_c, q.option_d, q.answer, q.explanation, Number(row.is_active) === 0 ? 0 : 1]);
+            imported++;
+        }
+        for (const setting of backup.quiz_settings || []) {
+            const subjectId = subjectIds.get(String(setting.subject_name || "").trim());
+            const selectionMode = String(setting.selection_mode || "random"), questionCount = Number(setting.question_count);
+            if (!subjectId || !["random", "all", "selected"].includes(selectionMode) || !Number.isInteger(questionCount) || questionCount < 1 || questionCount > 1000) throw new Error("备份中的科目出题设置无效");
+            await connection.query("INSERT INTO subject_quiz_settings (subject_id, selection_mode, question_count) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE selection_mode = VALUES(selection_mode), question_count = VALUES(question_count)", [subjectId, selectionMode, questionCount]);
+        }
+        if (Array.isArray(backup.selected_questions)) {
+            for (const subjectName of subjectIds.keys()) await connection.query("DELETE FROM subject_quiz_questions WHERE subject_id = ?", [subjectIds.get(subjectName)]);
+            for (const selected of backup.selected_questions) {
+                const subjectId = subjectIds.get(String(selected.subject_name || "").trim()), questionText = String(selected.question || "").trim();
+                if (!subjectId || !questionText) throw new Error("备份中的手动题单无效");
+                await connection.query("INSERT IGNORE INTO subject_quiz_questions (subject_id, question_id) SELECT ?, id FROM questions WHERE subject_id = ? AND question = ?", [subjectId, subjectId, questionText]);
+            }
+        }
+        await connection.commit(); res.json({ success: true, imported, skipped, message: `恢复完成：新增 ${imported} 道题，跳过重复题目 ${skipped} 道` });
+    } catch (error) { if (connection) await connection.rollback().catch(() => {}); console.error("恢复题库备份失败：", error); res.status(400).json({ success: false, message: error.message || "恢复题库失败" }); }
+    finally { if (connection) connection.release(); }
+});
+
+app.post("/api/admin/questions/import", requireAdmin, async (req, res) => {
+    const subjectId = Number(req.body.subject_id), topicId = req.body.topic_id ? Number(req.body.topic_id) : null;
+    const rows = req.body.questions;
+    if (!Number.isInteger(subjectId) || subjectId < 1 || (topicId !== null && (!Number.isInteger(topicId) || topicId < 1)) || !Array.isArray(rows) || !rows.length || rows.length > 1000) return res.status(400).json({ success: false, message: "请选择有效科目，并导入 1 至 1000 道题" });
+    let connection;
+    try {
+        connection = await db.getConnection(); await connection.beginTransaction();
+        const [subjects] = await connection.query("SELECT id FROM subjects WHERE id = ? LIMIT 1", [subjectId]);
+        if (!subjects.length) { await connection.rollback(); return res.status(400).json({ success: false, message: "所选科目不存在" }); }
+        if (topicId !== null) { const [topics] = await connection.query("SELECT id FROM topics WHERE id = ? AND subject_id = ? LIMIT 1", [topicId, subjectId]); if (!topics.length) { await connection.rollback(); return res.status(400).json({ success: false, message: "所选目录不属于当前科目" }); } }
+        const invalid = [];
+        const questions = rows.map((row, index) => {
+            const item = validateQuestion({ ...row, subject_id: subjectId, topic_id: topicId });
+            if (!item) invalid.push(index + 1);
+            return item;
+        });
+        if (invalid.length) { await connection.rollback(); return res.status(400).json({ success: false, invalid_rows: invalid, message: `第 ${invalid.slice(0, 20).join("、")} 行题目字段无效，请检查题干、选项和答案` }); }
+        let imported = 0, skipped = 0;
+        for (const q of questions) {
+            const [existing] = await connection.query("SELECT id FROM questions WHERE subject_id = ? AND question = ? LIMIT 1", [subjectId, q.question]);
+            if (existing.length) { skipped++; continue; }
+            await connection.query("INSERT INTO questions (subject_id, topic_id, question, option_a, option_b, option_c, option_d, answer, explanation) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", [q.subject_id, q.topic_id, q.question, q.option_a, q.option_b, q.option_c, q.option_d, q.answer, q.explanation]);
+            imported++;
+        }
+        await connection.commit(); res.json({ success: true, imported, skipped, message: `导入完成：新增 ${imported} 道题，跳过重复题目 ${skipped} 道` });
+    } catch (error) { if (connection) await connection.rollback().catch(() => {}); console.error("批量导入题目失败：", error); res.status(500).json({ success: false, message: "批量导入题目失败" }); }
+    finally { if (connection) connection.release(); }
 });
 
 app.get("/api/admin/questions", requireAdmin, async (req, res) => {

@@ -18,8 +18,10 @@
     <div id="loading" role="status">正在加载题目……</div>
     <section id="quiz" hidden>
         <h1 id="quizTitle">在线答题</h1>
-        <div class="quiz-meta"><div id="progress"></div><div id="comboBadge" class="combo-badge" hidden></div></div>
+        <div class="quiz-meta"><div id="progress"></div><div id="timerDisplay" class="timer-display" hidden></div><div id="comboBadge" class="combo-badge" hidden></div></div>
+        <div class="quiz-session-tools"><span id="sessionModeLabel"></span><button id="favoriteToggle" class="favorite-toggle" type="button" aria-pressed="false">☆ 收藏本题</button></div>
         <div id="question"></div><div id="options"></div><div id="answerMessage" class="answer-message" role="status" aria-live="polite"></div>
+        <section class="answer-sheet" aria-label="答题卡"><h2>答题卡</h2><div id="answerSheetItems"></div><p id="answerSheetHint"></p></section>
         <!-- Rule #16: show submission errors without blocking the page. -->
         <div id="submitMessage" class="answer-message" role="status" aria-live="polite"></div>
         <div class="buttons">
@@ -53,6 +55,10 @@ let questions = [];
 let currentIndex = 0;
 const answers = {};
 let correctStreak = 0;
+let quizMode = "practice";
+let sessionFavorites = false;
+let timerHandle = null;
+let examSubmitting = false;
 const root = document.documentElement;
 const themeToggle = document.getElementById("themeToggle");
 function setTheme(theme) {
@@ -68,15 +74,18 @@ async function loadQuestions() {
     correctStreak = 0;
     document.body.classList.remove("combo-shake");
     try {
-        const subjectId = new URLSearchParams(location.search).get("subject_id");
-        const topicId = new URLSearchParams(location.search).get("topic_id");
-        if(!subjectId){location.replace("/subjects.html");return;}
-        let orderMode="sequential";try{orderMode=localStorage.getItem("quiz-question-order")||"sequential";}catch(_){}
-        const makeQuestionUrl=()=>{const query=new URLSearchParams({subject_id:subjectId,order:orderMode});if(topicId)query.set("topic_id",topicId);return `/api/questions?${query}`};
+        const params=new URLSearchParams(location.search);
+        const subjectId=params.get("subject_id"), topicId=params.get("topic_id");
+        sessionFavorites=params.get("favorites")==="1";
+        if(!subjectId&&!sessionFavorites){location.replace("/subjects.html");return;}
+        quizMode=params.get("mode")==="exam"?"exam":"practice";
+        let orderMode=params.get("order")==="random"?"random":"sequential";
+        if(!params.has("order")){try{orderMode=localStorage.getItem("quiz-question-order")||"sequential";}catch(_){}}
+        const makeQuestionUrl=()=>{const query=new URLSearchParams({order:orderMode,type:["choice","true_false"].includes(params.get("type"))?params.get("type"):"all"});if(subjectId)query.set("subject_id",subjectId);if(topicId)query.set("topic_id",topicId);if(params.has("count"))query.set("count",String(Math.min(1000,Math.max(1,Number(params.get("count"))||10))));if(sessionFavorites)query.set("favorites","1");return `/api/questions?${query}`};
         const preferencePromise=fetch("/api/user/preferences").catch(()=>null);
         // Rule #14: resolve the cached-order question request and current preference together.
         let [preferenceResponse,response]=await Promise.all([preferencePromise,fetch(makeQuestionUrl())]);
-        if(preferenceResponse?.ok){const preferencePayload=await preferenceResponse.json();const savedOrder=preferencePayload.data?.question_order==="random"?"random":"sequential";if(savedOrder!==orderMode){orderMode=savedOrder;try{localStorage.setItem("quiz-question-order",orderMode)}catch(_){}response=await fetch(makeQuestionUrl());}else{try{localStorage.setItem("quiz-question-order",orderMode)}catch(_){}}}
+        if(preferenceResponse?.ok){const preferencePayload=await preferenceResponse.json();const savedOrder=preferencePayload.data?.question_order==="random"?"random":"sequential";if(!params.has("order")&&savedOrder!==orderMode){orderMode=savedOrder;response=await fetch(makeQuestionUrl());}try{localStorage.setItem("quiz-question-order",orderMode)}catch(_){}}
         const data=await response.json();
         if (!response.ok || !data.success) {
             document.getElementById("loading").textContent = data.message || "请先登录";
@@ -96,10 +105,12 @@ async function loadQuestions() {
                 if(topic)title+=` · ${topic.name}`;
             } else title += " · 全部内容";
             document.getElementById("quizTitle").textContent=`${title} · 在线答题`;
-        }
+        }else document.getElementById("quizTitle").textContent="我的收藏 · 在线答题";
+        document.getElementById("sessionModeLabel").textContent=quizMode==="exam"?"模拟考试 · 提交后统一判分":"练习模式 · 答题后即时反馈";
         if (!questions.length) { document.getElementById("loading").textContent = "题库中暂时没有题目"; return; }
         document.getElementById("loading").hidden = true;
         document.getElementById("quiz").hidden = false;
+        startQuizTimer(quizMode==="exam"?Number(params.get("minutes"))||0:0);
         showQuestion();
     } catch (error) {
         console.error(error);
@@ -110,7 +121,8 @@ function showQuestion() {
     checkToken++;
     const q = questions[currentIndex];
     document.getElementById("answerMessage").textContent = "";
-    document.getElementById("progress").textContent = `第 ${currentIndex + 1} / ${questions.length} 题`;
+    const unanswered=questions.reduce((count,item)=>count+(Object.prototype.hasOwnProperty.call(answers,item.id)?0:1),0);
+    document.getElementById("progress").textContent = `第 ${currentIndex + 1} / ${questions.length} 题 · 未答 ${unanswered}`;
     document.getElementById("question").textContent = q.question;
     const container = document.getElementById("options");
     container.replaceChildren();
@@ -118,21 +130,46 @@ function showQuestion() {
         if (!String(value || "").trim()) return;
         const label = document.createElement("label");
         const hasAnswered = Object.prototype.hasOwnProperty.call(answers, q.id);
-        label.className = `option${answers[q.id] === letter ? " selected locked" : hasAnswered ? " locked" : ""}`;
-        const input = document.createElement("input"); input.type = "radio"; input.name = "answer"; input.value = letter; input.checked = answers[q.id] === letter; input.disabled = hasAnswered;
+        const locked=hasAnswered&&quizMode!=="exam";
+        label.className = `option${answers[q.id] === letter ? " selected" : ""}${locked ? " locked" : ""}`;
+        const input = document.createElement("input"); input.type = "radio"; input.name = "answer"; input.value = letter; input.checked = answers[q.id] === letter; input.disabled = locked;
         const text = document.createElement("span"); text.textContent = `${letter}. ${value}`;
         input.addEventListener("change", () => {
             // 选择即锁定，错答不会被改成正确答案后从错题记录中消失。
-            if (Object.prototype.hasOwnProperty.call(answers, q.id)) return;
+            if (quizMode !== "exam" && Object.prototype.hasOwnProperty.call(answers, q.id)) return;
             answers[q.id] = letter;
             showQuestion();
-            checkSelectedAnswer(q.id, letter);
+            if(quizMode==="practice")checkSelectedAnswer(q.id, letter);
         });
         label.append(input, text); container.appendChild(label);
     });
     document.getElementById("prevBtn").style.visibility = currentIndex === 0 ? "hidden" : "visible";
     document.getElementById("nextBtn").hidden = currentIndex === questions.length - 1;
     document.getElementById("submitBtn").hidden = currentIndex !== questions.length - 1;
+    const favoriteButton=document.getElementById("favoriteToggle");
+    favoriteButton.setAttribute("aria-pressed",String(Number(q.is_favorite)===1));
+    favoriteButton.textContent=Number(q.is_favorite)===1?"★ 已收藏":"☆ 收藏本题";
+    favoriteButton.onclick=()=>toggleQuestionFavorite(q);
+    renderAnswerSheet();
+}
+function renderAnswerSheet(){
+    const host=document.getElementById("answerSheetItems");host.replaceChildren();
+    questions.forEach((item,index)=>{const button=document.createElement("button");button.type="button";button.className=`answer-sheet-item${Object.prototype.hasOwnProperty.call(answers,item.id)?" is-answered":""}${index===currentIndex?" is-current":""}`;button.textContent=String(index+1);button.setAttribute("aria-label",`第 ${index+1} 题${Object.prototype.hasOwnProperty.call(answers,item.id)?"，已作答":"，未作答"}`);button.onclick=()=>{currentIndex=index;showQuestion();document.getElementById("question").scrollIntoView({behavior:"smooth",block:"center"})};host.appendChild(button)});
+    const remaining=questions.filter(item=>!Object.prototype.hasOwnProperty.call(answers,item.id)).length;
+    document.getElementById("answerSheetHint").textContent=remaining?`还有 ${remaining} 题未作答，可以点题号快速跳转。`:"已完成全部题目，可以检查答题卡后交卷。";
+}
+async function toggleQuestionFavorite(question){
+    const favorite=Number(question.is_favorite)!==1;
+    const button=document.getElementById("favoriteToggle");button.disabled=true;
+    try{const response=await fetch(`/api/questions/${question.id}/favorite`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({favorite})});const payload=await response.json();if(!response.ok||!payload.success)throw new Error(payload.message||"收藏操作失败");question.is_favorite=favorite?1:0;button.setAttribute("aria-pressed",String(favorite));button.textContent=favorite?"★ 已收藏":"☆ 收藏本题";document.getElementById("answerMessage").textContent=favorite?"已加入收藏夹。":"已从收藏夹移除。";}catch(error){document.getElementById("answerMessage").textContent=error.message;}finally{button.disabled=false;}
+}
+function startQuizTimer(minutes){
+    if(timerHandle)clearInterval(timerHandle);
+    const display=document.getElementById("timerDisplay");
+    if(quizMode!=="exam"||!Number.isFinite(minutes)||minutes<=0){display.hidden=true;return;}
+    let seconds=Math.min(180,minutes)*60;display.hidden=false;
+    const tick=()=>{const min=Math.floor(seconds/60),sec=seconds%60;display.textContent=`剩余时间 ${String(min).padStart(2,"0")}:${String(sec).padStart(2,"0")}`;display.classList.toggle("is-ending",seconds<=60);if(seconds<=0){clearInterval(timerHandle);timerHandle=null;display.textContent="时间到，正在交卷…";submitExam();return;}seconds--;};
+    tick();timerHandle=setInterval(tick,1000);
 }
 let checkToken = 0;
 function playCorrectSound() { window.quizSoundPlayer?.play(document.getElementById("correctSound"), correctStreak); }
@@ -228,14 +265,17 @@ function launchFireworks() {
 }
 
 async function submitExam() {
+    if(examSubmitting)return;
+    examSubmitting=true;
     const button = document.getElementById("submitBtn"); button.disabled = true; button.textContent = "正在提交…";
     document.getElementById("submitMessage").textContent="";
     const answerList = questions.map(q => ({ question_id:q.id, user_answer:answers[q.id] || null }));
     try {
-        const response = await fetch("/api/submit-exam", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({answers:answerList}) });
+        const response = await fetch("/api/submit-exam", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({answers:answerList,mode:quizMode}) });
         const payload = await response.json();
         if (!response.ok || !payload.success) { document.getElementById("submitMessage").textContent=payload.message||"提交失败"; return; }
         const result = payload.data;
+        if(timerHandle){clearInterval(timerHandle);timerHandle=null;}
         document.getElementById("quiz").hidden = true;
         document.getElementById("result").style.display = "block";
         document.getElementById("score").textContent = `${result.score} 分`;
@@ -246,7 +286,7 @@ async function submitExam() {
         document.getElementById("celebration").textContent = result.correct_questions > 0 ? `答对 ${result.correct_questions} 题，继续保持！` : "完成了一次练习，下一次会更好！";
         renderDetails(questions.map(q => ({...q, ...(result.details || []).find(d => Number(d.question_id) === Number(q.id))})));
     } catch (error) { console.error(error); document.getElementById("submitMessage").textContent="提交失败，请检查服务器。"; }
-    finally { button.disabled = false; button.textContent = "提交试卷"; }
+    finally { button.disabled = false; button.textContent = "提交试卷"; examSubmitting=false; }
 }
 document.getElementById("detailToggle").addEventListener("click", event => {
     const details = document.getElementById("details"); details.hidden = !details.hidden;

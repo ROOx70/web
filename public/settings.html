@@ -35,6 +35,11 @@
                 </button>
             </div>
         </section>
+        <section class="setting-group" aria-labelledby="backupTitle">
+            <div class="setting-heading"><div><h2 id="backupTitle">个人数据备份</h2><p>备份收藏题、错题复习进度和答题偏好；考试成绩会保留在当前账号，不随备份导入。</p></div></div>
+            <div class="backup-actions"><button type="button" id="downloadUserBackup">下载备份</button><button type="button" class="secondary" id="chooseUserBackup">从备份恢复</button><input id="userBackupFile" type="file" accept="application/json,.json" hidden></div>
+            <p id="backupStatus" class="settings-status" role="status" aria-live="polite"></p>
+        </section>
         <section class="setting-group preference-group" aria-labelledby="quizPreferencesTitle">
 <div class="setting-heading"><div><h2 id="quizPreferencesTitle">答题与连击音效</h2><p>选择答题顺序和你喜欢的连击提示音。</p></div></div>
 <form id="preferencesForm" class="settings-preferences-form">
@@ -45,5 +50,6 @@
     </section>
 </main>
 <script src="/settings.js" defer></script>
+<script src="/learning-tools.js" defer></script>
 </body>
 </html>

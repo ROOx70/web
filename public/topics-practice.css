@@ -1,0 +1,6 @@
+.session-settings{margin:24px 0;padding:clamp(18px,3vw,26px);border:1px solid var(--border);border-radius:20px;background:var(--surface,rgba(255,255,255,.78));box-shadow:0 12px 32px rgba(56,94,132,.08)}
+.session-settings h2{margin:0;font-size:1.15rem}.session-settings p{margin:6px 0 0;color:var(--muted,#66758b)}
+.session-settings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:18px}
+.session-settings-grid label{display:grid;gap:6px;font-size:.88rem;font-weight:700}.session-settings-grid select,.session-settings-grid input{width:100%;min-height:44px;padding:9px 12px;border:1px solid var(--border);border-radius:12px;background:var(--page,#fff);color:var(--text,#263348);font:inherit}
+.session-settings-grid #minutesField[hidden]{display:none}
+@media(max-width:560px){.session-settings{padding:16px}.session-settings-grid{grid-template-columns:1fr 1fr}.session-settings-grid label:nth-child(3){grid-column:1/-1}}

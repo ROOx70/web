@@ -6,7 +6,8 @@
     <meta name="theme-color" content="#f2f8ff">
     <title>选择内容 · 在线答题</title>
     <script src="/theme-boot.js"></script>
-<link rel="stylesheet" href="/subjects.css">
+    <link rel="stylesheet" href="/subjects.css">
+    <link rel="stylesheet" href="/topics-practice.css">
     <link rel="stylesheet" href="/styles/color-themes.css">
     <link rel="stylesheet" href="/styles/app-shell.css">
     <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=1">
@@ -20,6 +21,16 @@
         <h1 id="title">选择练习内容</h1>
         <p class="intro">可以选择一个章节专项练习，也可以练习这个科目的全部题目。</p>
         <div id="message" role="status">正在加载内容目录…</div>
+        <section class="session-settings" aria-labelledby="sessionSettingsTitle">
+            <div><p class="eyebrow">SESSION SETUP</p><h2 id="sessionSettingsTitle">本次练习设置</h2><p>只影响这一次练习，常用选项会自动记住。</p></div>
+            <div class="session-settings-grid">
+                <label>题目类型<select id="sessionType"><option value="all">全部题型</option><option value="choice">四选一</option><option value="true_false">判断题</option></select></label>
+                <label>题目数量<input id="sessionCount" type="number" min="1" max="1000" value="10"></label>
+                <label>答题模式<select id="sessionMode"><option value="practice">练习模式 · 即时反馈</option><option value="exam">模拟考试 · 交卷后判分</option></select></label>
+                <label id="minutesField">考试时限<select id="sessionMinutes"><option value="0">不限时</option><option value="15">15 分钟</option><option value="30">30 分钟</option><option value="45">45 分钟</option><option value="60">60 分钟</option></select></label>
+                <label>出题顺序<select id="sessionOrder"><option value="sequential">顺序</option><option value="random">随机</option></select></label>
+            </div>
+        </section>
         <div id="topics" class="subjects"></div>
     </section>
 </main>
@@ -32,7 +43,7 @@ async function load(){
     const subjectId=new URLSearchParams(location.search).get("subject_id");
     if(!subjectId){location.replace("/subjects.html");return}
     try{
-        const [meResponse,topicsResponse,subjectsResponse]=await Promise.all([fetch("/api/me"),fetch(`/api/topics?subject_id=${encodeURIComponent(subjectId)}`),fetch("/api/subjects")]);
+        const [meResponse,topicsResponse,subjectsResponse,preferencesResponse]=await Promise.all([fetch("/api/me"),fetch(`/api/topics?subject_id=${encodeURIComponent(subjectId)}`),fetch("/api/subjects"),fetch("/api/user/preferences")]);
         if(!meResponse.ok){location.href="/index.html";return}
         const topicsPayload=await topicsResponse.json();
         const subjectsPayload=await subjectsResponse.json();
@@ -40,12 +51,19 @@ async function load(){
         const subject=(subjectsPayload.data||[]).find(item=>String(item.id)===String(subjectId));
         document.getElementById("title").textContent=subject?`${subject.name} · 选择内容`:"选择练习内容";
         const host=document.getElementById("topics"),message=document.getElementById("message");
-        const all=document.createElement("a");all.className="subject-card";all.href=`/home.html?subject_id=${encodeURIComponent(subjectId)}`;
+        const controls={type:document.getElementById("sessionType"),count:document.getElementById("sessionCount"),mode:document.getElementById("sessionMode"),minutes:document.getElementById("sessionMinutes"),order:document.getElementById("sessionOrder")};
+        let preferredOrder="sequential";try{const preferencePayload=preferencesResponse?.ok?await preferencesResponse.json():null;preferredOrder=preferencePayload?.data?.question_order==="random"?"random":"sequential";controls.type.value=localStorage.getItem("quiz-session-type")||"all";controls.count.value=localStorage.getItem("quiz-session-count")||"10";controls.mode.value=localStorage.getItem("quiz-session-mode")||"practice";controls.minutes.value=localStorage.getItem("quiz-session-minutes")||"0";controls.order.value=localStorage.getItem("quiz-question-order")||preferredOrder;localStorage.setItem("quiz-question-order",controls.order.value);}catch(_){controls.order.value=preferredOrder;}
+        const updateMinutes=()=>{document.getElementById("minutesField").hidden=controls.mode.value!=="exam"};
+        const sessionQuery=()=>{const count=Math.min(1000,Math.max(1,Number(controls.count.value)||10));controls.count.value=String(count);const query=new URLSearchParams({type:controls.type.value,count:String(count),mode:controls.mode.value,minutes:controls.mode.value==="exam"?controls.minutes.value:"0",order:controls.order.value});return query.toString()};
+        Object.entries(controls).forEach(([key,input])=>input.addEventListener("change",()=>{try{localStorage.setItem(`quiz-session-${key}`,input.value)}catch(_){}if(key==="order"){try{localStorage.setItem("quiz-question-order",input.value)}catch(_){}}if(key==="mode")updateMinutes()}));
+        controls.mode.addEventListener("change",updateMinutes);updateMinutes();
+        const hostLink=(path)=>`${path}${path.includes("?")?"&":"?"}${sessionQuery()}`;
+        const all=document.createElement("a");all.className="subject-card";all.href=hostLink(`/home.html?subject_id=${encodeURIComponent(subjectId)}`);
         const allTitle=document.createElement("h2");allTitle.textContent="全部内容";
         const allDescription=document.createElement("p");allDescription.textContent="练习该科目下的全部题目，包括尚未归类的题目。";
         const allAction=document.createElement("span");allAction.textContent="开始全部练习 →";all.append(allTitle,allDescription,allAction);host.appendChild(all);
         topicsPayload.data.forEach(topic=>{
-            const card=document.createElement("a");card.className="subject-card";card.href=`/home.html?subject_id=${encodeURIComponent(subjectId)}&topic_id=${encodeURIComponent(topic.id)}`;
+            const card=document.createElement("a");card.className="subject-card";card.href=hostLink(`/home.html?subject_id=${encodeURIComponent(subjectId)}&topic_id=${encodeURIComponent(topic.id)}`);
             const title=document.createElement("h2");title.textContent=topic.name;
             const description=document.createElement("p");description.textContent=topic.description||`${topic.question_count} 道题`;
             const action=document.createElement("span");action.textContent=`${topic.question_count} 道题 · 开始专项练习 →`;

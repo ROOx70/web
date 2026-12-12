@@ -1,3 +1,4 @@
 .theme-preview{font-weight:800;color:var(--accent)}
 .light-preview{color:#263247}
 .dark-preview{color:#fff}
+.backup-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}.backup-actions .secondary{border:1px solid var(--border);background:var(--page,#fff);color:var(--text,#263348)}

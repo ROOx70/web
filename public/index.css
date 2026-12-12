@@ -132,3 +132,4 @@ body { background:radial-gradient(ellipse at 50% -15%,rgba(55,104,216,.11),trans
   .card:first-child button { width:100%; }
 }
 @media(prefers-reduced-motion:reduce) { .card { transition:none; } }
+.review-schedule,.learning-summary{color:var(--muted,#66758b);font-size:.9rem}.review-schedule{padding:8px 10px;border-radius:10px;background:var(--soft,#edf4ff)}
