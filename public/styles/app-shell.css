@@ -253,10 +253,7 @@ body {
 .scores-header { border-color: color-mix(in srgb, var(--ribbon-pink) 35%, var(--border)); }
 .home-hero {
   position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(230px, 310px);
-  align-items: center;
-  min-height: 310px;
+  min-height: 220px;
   margin: 6px 0 24px;
   padding: clamp(22px, 4vw, 38px);
   overflow: hidden;
@@ -265,32 +262,19 @@ body {
   background: linear-gradient(110deg, color-mix(in srgb, var(--panel) 95%, var(--soft)), color-mix(in srgb, var(--panel) 80%, #dff4ff));
   box-shadow: var(--shadow-card);
 }
-.home-hero::before { content: ""; position: absolute; width: 420px; height: 420px; top: -220px; right: -60px; border: 2px dashed color-mix(in srgb, var(--konata-blue) 25%, transparent); border-radius: 50%; }
 .home-hero-copy { position: relative; z-index: 1; }
 .hero-kicker { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 14px; padding: 7px 12px; border: 1px solid color-mix(in srgb, var(--star-yellow) 65%, var(--border)); border-radius: 999px; color: var(--star-ink); background: color-mix(in srgb, var(--star-yellow) 20%, var(--panel)); font-size: 14px; font-weight: 800; }
 .hero-kicker span { color: #d5a51a; }
 .home-hero h1 { max-width: 650px; margin: 0 0 12px; color: var(--text); font-size: clamp(32px, 5vw, 48px); line-height: 1.15; letter-spacing: -.04em; }
 .home-hero .hero-description { margin: 0; color: var(--muted); font-size: 16px; }
-.hero-character { position: relative; z-index: 1; display: grid; place-items: center; min-width: 0; }
-.hero-character img { display: block; width: min(100%, 275px); filter: drop-shadow(0 14px 14px rgba(45, 124, 178, .13)); }
-.hero-sticker { position: absolute; z-index: 2; top: 6px; right: 0; padding: 8px 13px; transform: rotate(7deg); border: 2px solid #fff; border-radius: 12px 12px 12px 4px; color: #fff; background: var(--ribbon-pink); box-shadow: 0 4px 0 color-mix(in srgb, var(--ribbon-pink) 28%, transparent); font-size: 12px; font-weight: 900; }
-.hero-spark { position: absolute; color: var(--star-yellow); text-shadow: 0 1px #fff; font-size: 27px; }
-.hero-spark-one { left: 0; top: 24%; }
-.hero-spark-two { right: 4%; bottom: 16%; color: var(--ribbon-pink); }
 .quiz-konata { display: block; width: 108px; height: 95px; margin: -8px auto 2px; object-fit: contain; }
 .cards { margin-top: 20px; }
 @media (max-width: 620px) {
   .card:first-child::after { right: 18px; top: -12px; font-size: 86px; }
   .section-konata { top: 20px; right: 18px; width: 66px; height: 66px; }
   .shell > .panel:has(.section-konata) > h1 { max-width: calc(100% - 74px); }
-  .home-hero { grid-template-columns: minmax(0, 1fr) 180px; min-height: 245px; padding: 22px; }
-  .hero-character img { width: 170px; }
-  .hero-sticker { top: 8px; right: -2px; font-size: 10px; }
-  .hero-spark-one { left: -4px; top: 15%; }
-  .hero-spark-two { right: 0; bottom: 10%; }
+  .home-hero { min-height: 0; padding: 22px; }
 }
 @media (max-width: 440px) {
-  .home-hero { grid-template-columns: 1fr; min-height: 0; padding: 23px 20px 8px; }
-  .hero-character { justify-self: center; width: 190px; margin-top: 8px; }
-  .hero-character img { width: 180px; }
+  .home-hero { padding: 23px 20px; }
 }
