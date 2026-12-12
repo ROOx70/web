@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#f5f7fb">
+    <meta name="theme-color" content="#f2f8ff">
     <title>在线答题系统</title>
         <script src="/theme-boot.js"></script>
     <link rel="stylesheet" href="/index.css">
@@ -23,8 +23,18 @@
     </div>
 </header>
 <main class="container">
-    <h1>欢迎来到在线答题系统</h1>
-    <p>在线练习 · 自动判分 · 错题记录</p>
+    <section class="home-hero" aria-labelledby="homeTitle">
+        <div class="home-hero-copy">
+            <p class="hero-kicker"><span aria-hidden="true">☆</span> 今天也轻松答几题吧 <span aria-hidden="true">☆</span></p>
+            <h1 id="homeTitle">欢迎来到在线答题系统</h1>
+            <p class="hero-description">在线练习 · 自动判分 · 错题记录</p>
+        </div>
+        <div class="hero-character" aria-hidden="true">
+            <span class="hero-sticker">学习模式 ON!</span>
+            <img src="/images/study-mascot.svg" alt="">
+            <span class="hero-spark hero-spark-one">✦</span><span class="hero-spark hero-spark-two">☆</span>
+        </div>
+    </section>
     <div class="cards">
         <section class="card"><h2>开始答题</h2><p>选择题库开始练习</p><button type="button" onclick="beginQuiz()">开始</button></section>
         <section class="card"><h2>我的成绩</h2><p>查看自己的答题成绩</p><button type="button" onclick="openUserPanel('scores')">查看成绩</button></section>
