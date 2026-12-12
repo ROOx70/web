@@ -22,21 +22,48 @@
         <button class="login-btn" id="accountButton" type="button" onclick="handleAccountAction()">登录</button>
     </div>
 </header>
-<main class="container">
-    <section class="home-hero" aria-labelledby="homeTitle">
-        <div class="home-hero-copy">
-            <p class="hero-kicker"><span aria-hidden="true">☆</span> 今天也轻松答几题吧 <span aria-hidden="true">☆</span></p>
-            <h1 id="homeTitle">欢迎来到在线答题系统</h1>
-            <p class="hero-description">在线练习 · 自动判分 · 错题记录</p>
-        </div>
-    </section>
-    <div class="cards">
-        <section class="card"><h2>开始答题</h2><p>选择题库开始练习</p><button type="button" onclick="beginQuiz()">开始</button></section>
-        <section class="card"><h2>我的成绩</h2><p>查看自己的答题成绩</p><button type="button" onclick="openUserPanel('scores')">查看成绩</button></section>
-        <section class="card"><h2>错题本</h2><p>复习曾经做错的题目</p><button type="button" onclick="openUserPanel('wrong')">查看错题</button></section>
-        <section class="card"><h2>排行榜</h2><p>按历史考试总分查看排名</p><button type="button" onclick="openUserPanel('leaderboard')">查看排行</button></section>
-    </div>
-    <section class="content-panel" id="userPanel" aria-live="polite">
+<main class="container dashboard-layout">
+    <nav class="dashboard-nav" aria-label="学习导航">
+        <p class="dashboard-nav-title">学习空间</p>
+        <button class="dashboard-nav-item is-active" data-view="home" type="button" aria-current="page" onclick="closeUserPanel()"><span aria-hidden="true">⌂</span>首页</button>
+        <button class="dashboard-nav-item" data-view="practice" type="button" onclick="beginQuiz()"><span aria-hidden="true">▷</span>开始答题</button>
+        <button class="dashboard-nav-item" data-view="wrong" type="button" onclick="openUserPanel('wrong')"><span aria-hidden="true">↻</span>错题复习</button>
+        <button class="dashboard-nav-item" data-view="scores" type="button" onclick="openUserPanel('scores')"><span aria-hidden="true">▤</span>成绩记录</button>
+        <button class="dashboard-nav-item" data-view="leaderboard" type="button" onclick="openUserPanel('leaderboard')"><span aria-hidden="true">☆</span>排行榜</button>
+    </nav>
+    <div class="dashboard-main">
+        <section class="home-hero" aria-labelledby="homeTitle">
+            <div class="home-hero-copy">
+                <p class="hero-kicker"><span aria-hidden="true">☆</span> 今天也轻松答几题吧</p>
+                <h1 id="homeTitle">欢迎来到在线答题系统</h1>
+                <p class="hero-description">从练习、错题复习和成绩记录继续你的学习。</p>
+                <button class="dashboard-start" type="button" onclick="beginQuiz()">开始答题 <span aria-hidden="true">→</span></button>
+            </div>
+        </section>
+        <section class="dashboard-stats" aria-label="学习统计">
+            <article class="dashboard-stat"><span class="dashboard-stat-icon" aria-hidden="true">▤</span><div><p>考试次数</p><strong id="dashboardExamCount">—</strong></div></article>
+            <article class="dashboard-stat"><span class="dashboard-stat-icon is-pink" aria-hidden="true">↻</span><div><p>待复习错题</p><strong id="dashboardWrongCount">—</strong></div></article>
+            <article class="dashboard-stat"><span class="dashboard-stat-icon is-yellow" aria-hidden="true">✓</span><div><p>历史正确率</p><strong id="dashboardAccuracy">—</strong></div></article>
+        </section>
+        <p class="dashboard-stat-note" id="dashboardStatNote" role="status">登录后查看个人学习统计。</p>
+        <section class="dashboard-section" aria-labelledby="quickActionsTitle">
+            <div class="dashboard-section-heading"><div><p class="eyebrow">QUICK ACCESS</p><h2 id="quickActionsTitle">快捷入口</h2></div></div>
+            <div class="dashboard-actions">
+                <button class="dashboard-action-card is-primary" type="button" onclick="beginQuiz()"><span class="dashboard-action-icon" aria-hidden="true">▷</span><strong>开始练习</strong><small>选择科目和练习内容</small><span class="dashboard-action-arrow" aria-hidden="true">→</span></button>
+                <button class="dashboard-action-card" type="button" onclick="openUserPanel('wrong')"><span class="dashboard-action-icon is-pink" aria-hidden="true">↻</span><strong>复习错题</strong><small>回顾答错的题目</small><span class="dashboard-action-arrow" aria-hidden="true">→</span></button>
+                <button class="dashboard-action-card" type="button" onclick="openUserPanel('scores')"><span class="dashboard-action-icon is-yellow" aria-hidden="true">▤</span><strong>查看成绩</strong><small>整理考试记录和详情</small><span class="dashboard-action-arrow" aria-hidden="true">→</span></button>
+                <button class="dashboard-action-card" type="button" onclick="openUserPanel('leaderboard')"><span class="dashboard-action-icon is-blue" aria-hidden="true">☆</span><strong>学习排行</strong><small>查看历史总分排名</small><span class="dashboard-action-arrow" aria-hidden="true">→</span></button>
+            </div>
+        </section>
+        <section class="dashboard-section study-tips" aria-labelledby="studyTipsTitle">
+            <div class="dashboard-section-heading"><div><p class="eyebrow">STUDY TIPS</p><h2 id="studyTipsTitle">学习建议</h2></div></div>
+            <div class="study-tip-list">
+                <article><span>01</span><div><strong>先顺序练习</strong><p>熟悉题型和知识点，再开始随机练习。</p></div></article>
+                <article><span>02</span><div><strong>定期复习错题</strong><p>优先回顾还没有掌握的题目。</p></div></article>
+                <article><span>03</span><div><strong>用考试检查进度</strong><p>完成一轮复习后，再用模拟考试检验掌握情况。</p></div></article>
+            </div>
+        </section>
+        <section class="content-panel" id="userPanel" aria-live="polite">
         <div class="panel-toolbar"><h2 id="panelTitle"></h2><button type="button" onclick="closeUserPanel()">返回首页</button></div>
         <div id="panelMessage"></div><div id="practiceAction"></div>
         <section id="wrongPractice" class="wrong-practice" hidden aria-live="polite">
@@ -47,7 +74,8 @@
             <div class="practice-actions"><button type="button" id="practiceExit" onclick="exitWrongPractice()">返回错题列表</button><button type="button" class="practice-next" id="practiceNext" onclick="nextPracticeQuestion()" disabled>下一题</button></div>
         </section>
         <div class="record-list" id="recordList"></div><div id="recordDetail" class="record-detail"></div>
-    </section>
+        </section>
+    </div>
 </main>
 <div class="modal" id="loginModal" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
     <div class="login-box">
@@ -78,7 +106,40 @@ let practiceCorrectCount=0;
 let practiceAnswered=false;
 let practiceStreak=0;
 function openLogin(destination="home") { afterAuth=destination; setAuthMode("login"); document.getElementById("loginModal").style.display="flex"; document.getElementById("username").focus(); }
-function setAccountUser(user){currentUser=user||null;const button=document.getElementById("accountButton");button.classList.toggle("account-avatar-button",Boolean(currentUser?.avatar_url));button.setAttribute("aria-label",currentUser?(currentUser.avatar_url?`${currentUser.username}，打开用户设置`:"用户设置"):"登录");button.title=currentUser?"用户设置":"登录";button.replaceChildren();if(currentUser?.avatar_url){const image=document.createElement("img");image.className="account-avatar";image.src=currentUser.avatar_url;image.alt="";image.onerror=()=>{image.remove();button.classList.remove("account-avatar-button");button.textContent="用户设置";};button.appendChild(image);}else button.textContent=currentUser?"用户设置":"登录";document.getElementById("adminLink").hidden=currentUser?.role!=="admin";document.getElementById("adminScoresLink").hidden=currentUser?.role!=="admin";}
+function setDashboardNavActive(view){document.querySelectorAll(".dashboard-nav-item").forEach(item=>{const active=item.dataset.view===view;item.classList.toggle("is-active",active);if(active)item.setAttribute("aria-current","page");else item.removeAttribute("aria-current");});}
+function setDashboardStatValues(examCount,wrongCount,accuracy,note){document.getElementById("dashboardExamCount").textContent=examCount;document.getElementById("dashboardWrongCount").textContent=wrongCount;document.getElementById("dashboardAccuracy").textContent=accuracy;document.getElementById("dashboardStatNote").textContent=note;}
+async function loadDashboardStats(){
+    if(!currentUser){setDashboardStatValues("—","—","—","登录后查看个人学习统计。");return;}
+    setDashboardStatValues("…","…","…","正在读取你的考试记录和待复习错题…");
+    try{
+        const [examsResponse,wrongResponse]=await Promise.all([fetch("/api/exams"),fetch("/api/wrong-answers")]);
+        if(!examsResponse.ok||!wrongResponse.ok)throw new Error("统计暂不可用");
+        const [examsPayload,wrongPayload]=await Promise.all([examsResponse.json(),wrongResponse.json()]);
+        if(!examsPayload.success||!wrongPayload.success)throw new Error("统计暂不可用");
+        const exams=Array.isArray(examsPayload.data)?examsPayload.data:[];
+        const wrongRows=Array.isArray(wrongPayload.data)?wrongPayload.data:[];
+        const questionCount=exams.reduce((sum,item)=>sum+Math.max(0,Number(item.total_questions)||0),0);
+        const correctCount=exams.reduce((sum,item)=>sum+Math.max(0,Number(item.correct_questions)||0),0);
+        const wrongCount=new Set(wrongRows.map(item=>String(item.question_id))).size;
+        const accuracy=questionCount?`${Math.round(correctCount/questionCount*100)}%`:"—";
+        const note=exams.length?`按 ${exams.length} 次考试统计；错题数按未掌握题目去重。`:"完成考试后，这里会显示你的学习数据。";
+        setDashboardStatValues(exams.length,wrongCount,accuracy,note);
+    }catch(error){setDashboardStatValues("—","—","—","学习数据暂时无法加载，请稍后再试。");}
+}
+function setAccountUser(user){
+    currentUser=user||null;
+    const button=document.getElementById("accountButton");
+    button.classList.toggle("account-avatar-button",Boolean(currentUser?.avatar_url));
+    button.setAttribute("aria-label",currentUser?(currentUser.avatar_url?`${currentUser.username}，打开用户设置`:"用户设置"):"登录");
+    button.title=currentUser?"用户设置":"登录";
+    button.replaceChildren();
+    if(currentUser?.avatar_url){const image=document.createElement("img");image.className="account-avatar";image.src=currentUser.avatar_url;image.alt="";image.onerror=()=>{image.remove();button.classList.remove("account-avatar-button");button.textContent="用户设置";};button.appendChild(image);}
+    else button.textContent=currentUser?"用户设置":"登录";
+    document.getElementById("adminLink").hidden=currentUser?.role!=="admin";
+    document.getElementById("adminScoresLink").hidden=currentUser?.role!=="admin";
+    if(currentUser)document.getElementById("homeTitle").textContent=`欢迎回来，${currentUser.username}`;
+    loadDashboardStats();
+}
 function handleAccountAction(){if(currentUser){location.href="/user-settings.html";return;}openLogin();}
 function closeLogin() { document.getElementById("loginModal").style.display="none"; }
 function setAuthMode(mode) {
@@ -107,6 +168,7 @@ function renderReviewItem(item, index) {
 }
 async function openUserPanel(mode) {
     afterAuth=mode;
+    setDashboardNavActive(mode);
     const panel=document.getElementById("userPanel"), message=document.getElementById("panelMessage"), list=document.getElementById("recordList");
     document.getElementById("panelTitle").textContent=mode==="scores"?"我的成绩":mode==="wrong"?"错题本":"排行榜";
     panel.style.display="block"; message.textContent="正在加载…"; list.replaceChildren();list.hidden=false;
@@ -262,6 +324,7 @@ function showPracticeCombo(isCorrect){
 }
 function playPracticeCorrectSound(){window.quizSoundPlayer?.play(document.getElementById("practiceCorrectSound"), practiceStreak);}
 async function beginQuiz() {
+    setDashboardNavActive("practice");
     try {
         const response=await fetch("/api/me");
         if(response.ok){location.href="/subjects.html";return;}
@@ -273,7 +336,7 @@ async function loadExamDetail(examId) {
     try { const response=await fetch(`/api/exams/${examId}`);const payload=await response.json();if(!response.ok||!payload.success)throw new Error(payload.message||"加载失败");detail.replaceChildren();payload.data.details.forEach((item,index)=>detail.appendChild(renderReviewItem(item,index))); }
     catch(error){detail.textContent=error.message;}
 }
-function closeUserPanel(){document.getElementById("userPanel").style.display="none";document.querySelector(".container").scrollIntoView({behavior:"smooth",block:"start"});}
+function closeUserPanel(){document.getElementById("userPanel").style.display="none";setDashboardNavActive("home");document.querySelector(".dashboard-layout").scrollIntoView({behavior:"smooth",block:"start"});}
 fetch("/api/me").then(response=>response.ok?response.json():null).then(payload=>{if(payload?.user)setAccountUser(payload.user);}).catch(()=>{});
 async function submitAuth() {
     const username=document.getElementById("username").value.trim();
