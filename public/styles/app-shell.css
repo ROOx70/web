@@ -324,7 +324,7 @@ body {
 }
 @media (max-width: 760px) {
   .container.dashboard-layout { grid-template-columns: 1fr; gap: 15px; margin: 14px auto 0; padding: 12px 12px 118px; }
-  .dashboard-nav { position: fixed; z-index: 40; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); left: 12px; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; padding: 7px; border-radius: 18px; background: color-mix(in srgb, var(--panel) 96%, transparent); backdrop-filter: blur(16px); box-shadow: 0 10px 34px rgba(25, 53, 84, .18); }
+  .dashboard-nav { position: fixed; z-index: 40; top: auto; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); left: 12px; height: auto; max-height: 72px; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; padding: 7px; border-radius: 18px; background: color-mix(in srgb, var(--panel) 96%, transparent); backdrop-filter: blur(16px); box-shadow: 0 10px 34px rgba(25, 53, 84, .18); }
   .dashboard-nav-title { display: none; }
   .dashboard-nav-item { flex-direction: column; justify-content: center; gap: 2px; min-width: 0; min-height: 54px; padding: 3px 2px; border-radius: 12px; font-size: 10px; white-space: nowrap; }
   .dashboard-nav-item > span { width: 24px; height: 24px; background: transparent; font-size: 18px; }
