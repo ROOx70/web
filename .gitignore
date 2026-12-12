@@ -1,0 +1,8 @@
+node_modules/
+.env
+.env.*
+!.env.example
+.user.ini
+make-password.js
+.png/
+public/uploads/

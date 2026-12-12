@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="theme-color" content="#f4f7fc">
+    <title>选择内容 · 在线答题</title>
+    <script src="/theme-boot.js"></script>
+<link rel="stylesheet" href="/subjects.css">
+    <link rel="stylesheet" href="/styles/color-themes.css">
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=1">
+</head>
+<body>
+<main class="shell">
+    <header><a href="/subjects.html">← 返回科目</a><button id="themeToggle" type="button">切换夜间模式</button></header>
+    <section class="panel">
+        <p class="eyebrow">CHOOSE A TOPIC</p>
+        <h1 id="title">选择练习内容</h1>
+        <p class="intro">可以选择一个章节专项练习，也可以练习这个科目的全部题目。</p>
+        <div id="message" role="status">正在加载内容目录…</div>
+        <div id="topics" class="subjects"></div>
+    </section>
+</main>
+<script>
+const root=document.documentElement,themeButton=document.getElementById("themeToggle");
+function setTheme(theme){root.dataset.theme=theme;themeButton.textContent=theme==="dark"?"切换日间模式":"切换夜间模式";try{localStorage.setItem("quiz-theme",theme)}catch(_){}}
+
+themeButton.addEventListener("click",()=>setTheme(root.dataset.theme==="dark"?"light":"dark"));
+async function load(){
+    const subjectId=new URLSearchParams(location.search).get("subject_id");
+    if(!subjectId){location.replace("/subjects.html");return}
+    try{
+        const [meResponse,topicsResponse,subjectsResponse]=await Promise.all([fetch("/api/me"),fetch(`/api/topics?subject_id=${encodeURIComponent(subjectId)}`),fetch("/api/subjects")]);
+        if(!meResponse.ok){location.href="/index.html";return}
+        const topicsPayload=await topicsResponse.json();
+        const subjectsPayload=await subjectsResponse.json();
+        if(!topicsResponse.ok||!topicsPayload.success)throw new Error(topicsPayload.message||"加载内容目录失败");
+        const subject=(subjectsPayload.data||[]).find(item=>String(item.id)===String(subjectId));
+        document.getElementById("title").textContent=subject?`${subject.name} · 选择内容`:"选择练习内容";
+        const host=document.getElementById("topics"),message=document.getElementById("message");
+        const all=document.createElement("a");all.className="subject-card";all.href=`/home.html?subject_id=${encodeURIComponent(subjectId)}`;
+        const allTitle=document.createElement("h2");allTitle.textContent="全部内容";
+        const allDescription=document.createElement("p");allDescription.textContent="练习该科目下的全部题目，包括尚未归类的题目。";
+        const allAction=document.createElement("span");allAction.textContent="开始全部练习 →";all.append(allTitle,allDescription,allAction);host.appendChild(all);
+        topicsPayload.data.forEach(topic=>{
+            const card=document.createElement("a");card.className="subject-card";card.href=`/home.html?subject_id=${encodeURIComponent(subjectId)}&topic_id=${encodeURIComponent(topic.id)}`;
+            const title=document.createElement("h2");title.textContent=topic.name;
+            const description=document.createElement("p");description.textContent=topic.description||`${topic.question_count} 道题`;
+            const action=document.createElement("span");action.textContent=`${topic.question_count} 道题 · 开始专项练习 →`;
+            card.append(title,description,action);host.appendChild(card);
+        });
+        message.textContent=topicsPayload.data.length?"选择一个目录开始专项练习。":"管理员尚未创建章节目录；可先练习全部内容。";
+    }catch(error){document.getElementById("message").textContent=error.message}
+}
+load();
+</script>
+</body>
+</html>

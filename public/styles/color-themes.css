@@ -1,0 +1,68 @@
+/* Randomized reveal animations used when switching between day and night themes. */
+:root[data-theme-diffusion]::view-transition-group(root) {
+    animation-duration: 880ms;
+    animation-timing-function: cubic-bezier(.2, .72, .18, 1);
+}
+
+:root[data-theme-diffusion]::view-transition-old(root) {
+    animation: theme-old-surface 360ms ease-out both;
+}
+
+:root[data-theme-diffusion="circle"]::view-transition-new(root) {
+    animation: theme-reveal-circle 880ms cubic-bezier(.2, .72, .18, 1) both;
+}
+
+:root[data-theme-diffusion="diamond"]::view-transition-new(root) {
+    animation: theme-reveal-diamond 880ms cubic-bezier(.2, .72, .18, 1) both;
+}
+
+:root[data-theme-diffusion="soft-light"]::view-transition-new(root) {
+    animation: theme-reveal-soft-light 980ms cubic-bezier(.2, .72, .18, 1) both;
+}
+
+@keyframes theme-old-surface {
+    to { opacity: 0; }
+}
+
+@keyframes theme-reveal-circle {
+    from { clip-path: circle(0 at var(--theme-origin-x) var(--theme-origin-y)); }
+    to { clip-path: circle(160vmax at var(--theme-origin-x) var(--theme-origin-y)); }
+}
+
+@keyframes theme-reveal-diamond {
+    from {
+        clip-path: polygon(
+            var(--theme-origin-x) var(--theme-origin-y),
+            var(--theme-origin-x) var(--theme-origin-y),
+            var(--theme-origin-x) var(--theme-origin-y),
+            var(--theme-origin-x) var(--theme-origin-y)
+        );
+    }
+    to {
+        clip-path: polygon(
+            var(--theme-origin-x) calc(var(--theme-origin-y) - 160vmax),
+            calc(var(--theme-origin-x) + 160vmax) var(--theme-origin-y),
+            var(--theme-origin-x) calc(var(--theme-origin-y) + 160vmax),
+            calc(var(--theme-origin-x) - 160vmax) var(--theme-origin-y)
+        );
+    }
+}
+
+@keyframes theme-reveal-soft-light {
+    from {
+        clip-path: ellipse(0 0 at var(--theme-origin-x) var(--theme-origin-y));
+        filter: blur(12px) brightness(1.04);
+    }
+    to {
+        clip-path: ellipse(160vmax 130vmax at var(--theme-origin-x) var(--theme-origin-y));
+        filter: blur(0) brightness(1);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :root[data-theme-diffusion]::view-transition-group(root),
+    :root[data-theme-diffusion]::view-transition-old(root),
+    :root[data-theme-diffusion]::view-transition-new(root) {
+        animation-duration: 1ms !important;
+    }
+}

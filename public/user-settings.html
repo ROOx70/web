@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="theme-color" content="#f5f7fb">
+    <title>用户设置 · 在线答题系统</title>
+    <script src="/theme-boot.js"></script>
+<link rel="stylesheet" href="/user-settings.css">
+    <link rel="stylesheet" href="/styles/color-themes.css">
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=1">
+    <link rel="apple-touch-icon" href="/favicon.png?v=1">
+</head>
+<body>
+<main class="profile-page">
+    <header class="profile-header"><a href="/index.html">← 返回首页</a><a href="/settings.html">主题设置</a></header>
+    <section class="settings-card profile-card">
+        <h1>用户设置</h1>
+        <p id="profileMessage" class="profile-message" role="status" aria-live="polite">正在加载用户信息…</p>
+
+        <section class="profile-section" aria-labelledby="avatarTitle">
+            <h2 id="avatarTitle">头像</h2>
+            <div class="profile-identity">
+                <div class="avatar-preview" id="avatarPreview"><span id="avatarInitial"></span><img id="avatarImage" alt="用户头像" hidden></div>
+                <div><strong id="profileUsername"></strong><p>支持 PNG、JPG 或 WebP，上传前自动压缩。</p></div>
+            </div>
+            <form id="avatarForm" class="profile-form">
+                <label class="file-picker" for="avatarFile">选择头像图片</label>
+                <input id="avatarFile" type="file" accept="image/png,image/jpeg,image/webp">
+                <button class="primary" id="uploadAvatar" type="submit" disabled>上传并保存头像</button>
+            </form>
+        </section>
+
+        <section class="profile-section" aria-labelledby="usernameTitle">
+            <h2 id="usernameTitle">修改用户名</h2>
+            <form id="usernameForm" class="stacked-form">
+                <label for="newUsername">新用户名</label>
+                <small>支持中文、英文、数字和下划线，3 至 50 个字符。</small>
+                <input id="newUsername" name="username" type="text" minlength="3" maxlength="50" autocomplete="username" required>
+                <button class="primary" type="submit">保存用户名</button>
+            </form>
+        </section>
+
+        <section class="profile-section" aria-labelledby="passwordTitle">
+            <h2 id="passwordTitle">修改密码</h2>
+            <form id="passwordForm" class="stacked-form">
+                <label for="currentPassword">当前密码</label>
+                <input id="currentPassword" name="current_password" type="password" autocomplete="current-password" required>
+                <p id="currentPasswordError" class="field-error" role="alert" hidden>原密码不正确，请重新输入。</p>
+                <label for="newPassword">新密码（6 至 72 位）</label>
+                <input id="newPassword" name="new_password" type="password" minlength="6" maxlength="72" autocomplete="new-password" required>
+                <label for="confirmPassword">确认新密码</label>
+                <input id="confirmPassword" name="confirm_password" type="password" minlength="6" maxlength="72" autocomplete="new-password" required>
+                <p id="passwordFormError" class="field-error" role="alert" hidden></p>
+                <button class="primary" type="submit">更新密码</button>
+            </form>
+        </section>
+
+        <section class="profile-section account-actions" aria-label="账号操作">
+            <button class="logout-button" id="logoutButton" type="button">退出登录</button>
+        </section>
+
+        <section class="profile-section danger-zone" aria-labelledby="deleteAccountTitle">
+            <h2 id="deleteAccountTitle">注销账号</h2>
+            <p>注销会永久删除账号、头像、成绩记录和错题数据。</p>
+            <button class="danger-open" id="openDeleteDialog" type="button">继续注销账号</button>
+        </section>
+    </section>
+</main>
+
+<dialog id="deleteDialog" class="delete-dialog" aria-labelledby="deleteDialogTitle">
+    <form method="dialog" class="dialog-close-form"><button class="dialog-close" aria-label="关闭">×</button></form>
+    <h2 id="deleteDialogTitle">⚠ 账号注销警告</h2>
+    <p class="delete-warning">注销后，你的账号、头像、答题成绩和错题记录都会被永久删除，且无法恢复。请确认这是你本人操作。</p>
+    <label class="delete-password-label" for="deletePassword">输入当前密码以确认身份</label>
+    <input id="deletePassword" type="password" autocomplete="current-password">
+    <p id="deleteSliderHint" class="slider-hint">按住滑块并拖到最右侧，即确认注销账号。</p>
+    <div class="delete-slider-wrap" id="deleteSliderWrap" style="--delete-progress: 0%">
+        <input id="deleteSlider" type="range" min="0" max="100" value="0" aria-label="拖动到最右侧确认注销账号" aria-valuetext="未确认" disabled>
+        <span class="slider-track-label" aria-hidden="true">向右滑动以注销</span>
+    </div>
+    <p id="deleteError" class="delete-error" role="alert" aria-live="assertive"></p>
+    <button class="cancel-delete" id="cancelDelete" type="button">取消</button>
+</dialog>
+
+<dialog id="passwordSuccessDialog" class="password-success-dialog" aria-labelledby="passwordSuccessTitle">
+    <div class="success-icon" aria-hidden="true">✓</div>
+    <h2 id="passwordSuccessTitle">密码修改成功</h2>
+    <p>你的新密码已经生效。请使用新密码登录。</p>
+    <button class="primary" id="closePasswordSuccess" type="button">知道了</button>
+</dialog>
+
+<script src="/user-settings.js" defer></script>
+</body>
+</html>

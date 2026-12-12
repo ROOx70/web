@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f4f7fc"><title>选择科目 · 在线答题</title><script src="/theme-boot.js"></script>
+<link rel="stylesheet" href="/subjects.css"><link rel="stylesheet" href="/styles/color-themes.css">    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=1">
+    <link rel="apple-touch-icon" href="/favicon.png?v=1">
+</head>
+<body><main class="shell"><header><a href="/index.html">← 返回首页</a><button id="themeToggle" type="button">切换夜间模式</button></header><section class="panel"><p class="eyebrow">SELECT A SUBJECT</p><h1>选择答题科目</h1><p class="intro">选择一个科目，开始本次练习。</p><div id="message" role="status">正在加载科目…</div><div id="subjects" class="subjects"></div></section></main>
+<script>
+const root=document.documentElement,themeButton=document.getElementById("themeToggle");
+function setTheme(theme){root.dataset.theme=theme;themeButton.textContent=theme==="dark"?"切换日间模式":"切换夜间模式";try{localStorage.setItem("quiz-theme",theme)}catch(_){}}
+
+themeButton.addEventListener("click",()=>setTheme(root.dataset.theme==="dark"?"light":"dark"));
+async function load(){try{const [meResponse,response]=await Promise.all([fetch("/api/me"),fetch("/api/subjects")]);if(!meResponse.ok){location.href="/index.html";return}const payload=await response.json();if(!response.ok||!payload.success)throw new Error(payload.message||"加载科目失败");const host=document.getElementById("subjects");host.replaceChildren();document.getElementById("message").textContent=payload.data.length?"":"管理员还没有创建科目。";payload.data.forEach(subject=>{const card=document.createElement("a");card.className="subject-card";card.href=`/topics.html?subject_id=${encodeURIComponent(subject.id)}`;const title=document.createElement("h2");title.textContent=subject.name;const description=document.createElement("p");description.textContent=subject.description||"选择章节或直接练习全部内容";const action=document.createElement("span");action.textContent="选择内容 →";card.append(title,description,action);host.appendChild(card)})}catch(error){document.getElementById("message").textContent=error.message}}
+load();
+</script></body></html>

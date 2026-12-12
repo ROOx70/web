@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#f5f7fb">
+    <title>设置 · 在线答题系统</title>
+    <script src="/theme-boot.js"></script>
+<link rel="stylesheet" href="/settings.css">
+    <link rel="stylesheet" href="/wrong-answer-effects.css">
+    <link rel="stylesheet" href="/settings-overrides.css">
+    <link rel="stylesheet" href="/styles/color-themes.css">
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=1">
+    <link rel="apple-touch-icon" href="/favicon.png?v=1">
+</head>
+<body>
+<main class="settings-page">
+    <header class="settings-header">
+        <a class="back-home" href="/index.html">← 返回首页</a>
+    </header>
+    <section class="settings-card" aria-labelledby="settingsTitle">
+        <p class="eyebrow">PREFERENCES</p>
+        <h1 id="settingsTitle">设置</h1>
+        <section class="setting-group" aria-labelledby="themeTitle">
+            <div class="setting-heading"><div><h2 id="themeTitle">主题外观</h2><p>选择网站显示的颜色主题</p></div><span id="themeStatus" role="status"></span></div>
+            <div class="theme-options" role="group" aria-label="选择主题">
+                <button type="button" class="theme-option" data-theme-choice="light" aria-pressed="false">
+                    <span class="theme-preview light-preview">日间</span>
+                    <span><strong>日间模式</strong><small>明亮清晰</small></span><span class="selected-mark" aria-hidden="true">✓</span>
+                </button>
+                <button type="button" class="theme-option" data-theme-choice="dark" aria-pressed="false">
+                    <span class="theme-preview dark-preview">夜间</span>
+                    <span><strong>夜间模式</strong><small>深色柔和</small></span><span class="selected-mark" aria-hidden="true">✓</span>
+                </button>
+            </div>
+        </section>
+        <section class="setting-group preference-group" aria-labelledby="quizPreferencesTitle">
+<div class="setting-heading"><div><h2 id="quizPreferencesTitle">答题与连击音效</h2><p>选择答题顺序和你喜欢的连击提示音。</p></div></div>
+<form id="preferencesForm" class="settings-preferences-form">
+<fieldset class="order-setting-block"><legend>答对后的卡片效果</legend><p class="setting-help">选择错题答对后从错题本移除时的动画。</p><div class="order-choice-grid" role="radiogroup" aria-label="错题移除效果"><label class="order-choice" for="wrongEffectDefault"><input id="wrongEffectDefault" type="radio" name="wrongAnswerEffect" value="default"><span class="order-choice-icon" aria-hidden="true">淡出</span><span class="order-choice-copy"><strong>默认效果</strong><small>立即从错题列表移除</small></span><span class="selected-mark" aria-hidden="true">✓</span></label><label class="order-choice" for="wrongEffectGlass"><input id="wrongEffectGlass" type="radio" name="wrongAnswerEffect" value="glass"><span class="order-choice-icon" aria-hidden="true">✧</span><span class="order-choice-copy"><strong>玻璃碎裂</strong><small>裂纹高亮后，碎片旋转飞散并下坠</small></span><span class="selected-mark" aria-hidden="true">✓</span></label></div><!-- Rule #28: preview the glass-fracture effect. -->
+<div class="effect-preview-panel"><button id="previewWrongEffect" type="button" class="sound-preview">预览动画</button><article id="wrongEffectDemo" class="review-item review-effect-preview"><div class="review-item-body"><strong>错题卡片预览</strong><p>答对后会播放裂纹与碎片效果</p></div></article></div></fieldset>
+<fieldset class="order-setting-block"><legend>出题顺序</legend><div class="order-choice-grid" role="radiogroup" aria-label="出题顺序"><label class="order-choice" for="orderSequential"><input id="orderSequential" type="radio" name="questionOrder" value="sequential"><span class="order-choice-icon" aria-hidden="true">1 → 2 → 3</span><span class="order-choice-copy"><strong>顺序出题</strong><small>按题库编号从前到后展示本次题目</small></span><span class="selected-mark" aria-hidden="true">✓</span></label><label class="order-choice" for="orderRandom"><input id="orderRandom" type="radio" name="questionOrder" value="random"><span class="order-choice-icon random-icon" aria-hidden="true">⤨</span><span class="order-choice-copy"><strong>随机出题</strong><small>随机打乱本次练习题目</small></span><span class="selected-mark" aria-hidden="true">✓</span></label></div></fieldset>
+<fieldset class="sound-choice-field"><legend>连击音效</legend><p class="setting-help">你可以指定一个音效，也可以每次随机播放。管理员负责配置各个连击次数对应的音效。</p><div id="soundChoiceList" class="user-sound-list"><p>正在加载音效…</p></div></fieldset>
+<p id="preferencesMessage" class="settings-status" role="status" aria-live="polite"></p><button class="save-preferences" id="savePreferences" type="submit">保存答题与音效设置</button></form>
+</section>
+    </section>
+</main>
+<script src="/settings.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#f5f7fa">
+    <title>在线答题</title>
+        <script src="/theme-boot.js"></script>
+    <link rel="stylesheet" href="/home.css">
+    <link rel="stylesheet" href="/styles/color-themes.css">
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=1">
+    <link rel="apple-touch-icon" href="/favicon.png?v=1">
+</head>
+<body>
+<div class="topbar"><a class="home-link" href="/index.html">← 返回首页</a><button class="theme-btn" id="themeToggle" type="button" aria-pressed="false">切换夜间模式</button></div>
+<main class="container">
+    <div id="loading" role="status">正在加载题目……</div>
+    <section id="quiz" hidden>
+        <h1 id="quizTitle">在线答题</h1>
+        <div class="quiz-meta"><div id="progress"></div><div id="comboBadge" class="combo-badge" hidden></div></div>
+        <div id="question"></div><div id="options"></div><div id="answerMessage" class="answer-message" role="status" aria-live="polite"></div>
+        <!-- Rule #16: show submission errors without blocking the page. -->
+        <div id="submitMessage" class="answer-message" role="status" aria-live="polite"></div>
+        <div class="buttons">
+            <button id="prevBtn" type="button" onclick="previousQuestion()">上一题</button>
+            <div><button id="nextBtn" type="button" onclick="nextQuestion()">下一题</button>
+                <button id="submitBtn" type="button" onclick="submitExam()" hidden>提交试卷</button></div>
+        </div>
+    </section>
+    <section id="result" aria-live="polite">
+        <h1>考试完成</h1><div id="celebration"></div><h2 id="score"></h2>
+        <div class="stats">
+            <div class="stat"><strong id="totalCount">0</strong><span>总题数</span></div>
+            <div class="stat"><strong id="correctCount">0</strong><span>答对</span></div>
+            <div class="stat"><strong id="wrongCount">0</strong><span>答错</span></div>
+        </div>
+        <div class="result-actions">
+            <button class="secondary" id="detailToggle" type="button">查看答题详情</button>
+            <button class="secondary" type="button" onclick="location.href='/index.html'">返回首页</button>
+            <button class="primary" type="button" onclick="location.reload()">再考一次</button>
+        </div>
+        <div id="details" hidden><h2>答题详情</h2><div id="detailList"></div></div>
+    </section>
+    <div id="fireworksLayer" class="fireworks-layer" aria-hidden="true" hidden></div>
+</main>
+<audio id="correctSound" src="/sounds/correct-answer.wav" preload="auto"></audio>
+<script src="/quiz-sound.js"></script>
+<!-- Rule #27: share celebration particles with wrong-book practice. -->
+<script src="/quiz-effects.js"></script>
+<script>
+let questions = [];
+let currentIndex = 0;
+const answers = {};
+let correctStreak = 0;
+const root = document.documentElement;
+const themeToggle = document.getElementById("themeToggle");
+function setTheme(theme) {
+    root.dataset.theme = theme;
+    const dark = theme === "dark";
+    themeToggle.textContent = dark ? "切换日间模式" : "切换夜间模式";
+    themeToggle.setAttribute("aria-pressed", String(dark));
+    try { localStorage.setItem("quiz-theme", theme); } catch (_) {}
+}
+themeToggle.addEventListener("click", () => setTheme(root.dataset.theme === "dark" ? "light" : "dark"));
+
+async function loadQuestions() {
+    correctStreak = 0;
+    document.body.classList.remove("combo-shake");
+    try {
+        const subjectId = new URLSearchParams(location.search).get("subject_id");
+        const topicId = new URLSearchParams(location.search).get("topic_id");
+        if(!subjectId){location.replace("/subjects.html");return;}
+        let orderMode="sequential";try{orderMode=localStorage.getItem("quiz-question-order")||"sequential";}catch(_){}
+        const makeQuestionUrl=()=>{const query=new URLSearchParams({subject_id:subjectId,order:orderMode});if(topicId)query.set("topic_id",topicId);return `/api/questions?${query}`};
+        const preferencePromise=fetch("/api/user/preferences").catch(()=>null);
+        // Rule #14: resolve the cached-order question request and current preference together.
+        let [preferenceResponse,response]=await Promise.all([preferencePromise,fetch(makeQuestionUrl())]);
+        if(preferenceResponse?.ok){const preferencePayload=await preferenceResponse.json();const savedOrder=preferencePayload.data?.question_order==="random"?"random":"sequential";if(savedOrder!==orderMode){orderMode=savedOrder;try{localStorage.setItem("quiz-question-order",orderMode)}catch(_){}response=await fetch(makeQuestionUrl());}else{try{localStorage.setItem("quiz-question-order",orderMode)}catch(_){}}}
+        const data=await response.json();
+        if (!response.ok || !data.success) {
+            document.getElementById("loading").textContent = data.message || "请先登录";
+            setTimeout(() => { location.href = "/index.html"; }, 900);
+            return;
+        }
+        questions = data.data || [];
+        if(subjectId){
+            const subjectsResponse=await fetch("/api/subjects");
+            const subjectsPayload=await subjectsResponse.json();
+            const subject=(subjectsPayload.data||[]).find(item=>Number(item.id)===Number(subjectId));
+            let title = subject ? subject.name : "在线答题";
+            if(topicId){
+                const topicsResponse=await fetch(`/api/topics?subject_id=${encodeURIComponent(subjectId)}`);
+                const topicsPayload=await topicsResponse.json();
+                const topic=(topicsPayload.data||[]).find(item=>Number(item.id)===Number(topicId));
+                if(topic)title+=` · ${topic.name}`;
+            } else title += " · 全部内容";
+            document.getElementById("quizTitle").textContent=`${title} · 在线答题`;
+        }
+        if (!questions.length) { document.getElementById("loading").textContent = "题库中暂时没有题目"; return; }
+        document.getElementById("loading").hidden = true;
+        document.getElementById("quiz").hidden = false;
+        showQuestion();
+    } catch (error) {
+        console.error(error);
+        document.getElementById("loading").textContent = "加载题目失败，请检查服务器";
+    }
+}
+function showQuestion() {
+    checkToken++;
+    const q = questions[currentIndex];
+    document.getElementById("answerMessage").textContent = "";
+    document.getElementById("progress").textContent = `第 ${currentIndex + 1} / ${questions.length} 题`;
+    document.getElementById("question").textContent = q.question;
+    const container = document.getElementById("options");
+    container.replaceChildren();
+    [["A", q.option_a], ["B", q.option_b], ["C", q.option_c], ["D", q.option_d]].forEach(([letter, value]) => {
+        if (!String(value || "").trim()) return;
+        const label = document.createElement("label");
+        const hasAnswered = Object.prototype.hasOwnProperty.call(answers, q.id);
+        label.className = `option${answers[q.id] === letter ? " selected locked" : hasAnswered ? " locked" : ""}`;
+        const input = document.createElement("input"); input.type = "radio"; input.name = "answer"; input.value = letter; input.checked = answers[q.id] === letter; input.disabled = hasAnswered;
+        const text = document.createElement("span"); text.textContent = `${letter}. ${value}`;
+        input.addEventListener("change", () => {
+            // 选择即锁定，错答不会被改成正确答案后从错题记录中消失。
+            if (Object.prototype.hasOwnProperty.call(answers, q.id)) return;
+            answers[q.id] = letter;
+            showQuestion();
+            checkSelectedAnswer(q.id, letter);
+        });
+        label.append(input, text); container.appendChild(label);
+    });
+    document.getElementById("prevBtn").style.visibility = currentIndex === 0 ? "hidden" : "visible";
+    document.getElementById("nextBtn").hidden = currentIndex === questions.length - 1;
+    document.getElementById("submitBtn").hidden = currentIndex !== questions.length - 1;
+}
+let checkToken = 0;
+function playCorrectSound() { window.quizSoundPlayer?.play(document.getElementById("correctSound"), correctStreak); }
+function showCombo(isCorrect) {
+    const badge=document.getElementById("comboBadge");
+    const body=document.body;
+    badge.classList.remove("combo-pop");
+    body.classList.remove("combo-shake");
+    if(isCorrect && correctStreak > 0) {
+        badge.hidden=false;
+        badge.textContent=`🔥 ${correctStreak} 连击`;
+        void badge.offsetWidth;
+        void body.offsetWidth;
+        badge.classList.add("combo-pop");
+        body.style.setProperty("--combo-shake-amplitude", `${Math.min(6, correctStreak * 1)}px`);
+        body.classList.add("combo-shake");
+        window.setTimeout(()=>body.classList.remove("combo-shake"),420);
+    } else if(!isCorrect && correctStreak>0) {
+        correctStreak=0;
+        badge.hidden=false;
+        badge.textContent="连击中断";
+        window.setTimeout(()=>{ if(correctStreak===0) badge.hidden=true; },900);
+    } else {
+        badge.hidden=true;
+    }
+}
+async function checkSelectedAnswer(questionId, answer) {
+    const token = ++checkToken;
+    const optionLabel = [...document.querySelectorAll(".option")].find(label => label.querySelector("input")?.value === answer);
+    if (!optionLabel) return;
+    optionLabel.classList.remove("correct-answer", "wrong-answer");
+    optionLabel.querySelector(".answer-burst")?.remove();
+    try {
+        const response = await fetch(`/api/questions/${questionId}/check`, {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({answer})});
+        const result = await response.json();
+        if (token !== checkToken) return;
+        if (!response.ok || !result.success) return;
+        if (result.is_correct) {
+            correctStreak++;
+            optionLabel.classList.add("correct");
+            window.quizEffects.burst(optionLabel);
+            playCorrectSound();
+            showCombo(true);
+        } else {
+            optionLabel.classList.add("wrong-answer");
+            document.getElementById("answerMessage").textContent="回答错误，选项已锁定；提交后会保存到错题本。";
+            showCombo(false);
+        }
+    } catch (error) {
+        document.getElementById("answerMessage").textContent="选项已锁定；网络暂时无法核对，提交后仍会由服务器判分。";
+        console.error(error);
+    }
+}
+function nextQuestion() { if (currentIndex < questions.length - 1) { currentIndex++; showQuestion(); window.scrollTo({top:0,behavior:"smooth"}); } }
+function previousQuestion() { if (currentIndex > 0) { currentIndex--; showQuestion(); window.scrollTo({top:0,behavior:"smooth"}); } }
+function renderDetails(details) {
+    const list = document.getElementById("detailList"); list.replaceChildren();
+    details.forEach((item, index) => {
+        const card = document.createElement("article"); card.className = "detail-card";
+        const title = document.createElement("h3"); title.textContent = `${index + 1}. ${item.question || `题目 ${item.question_id}`}`; card.appendChild(title);
+        const options = [["A",item.option_a],["B",item.option_b],["C",item.option_c],["D",item.option_d]];
+        options.forEach(([key,value]) => { if (String(value || "").trim()) { const p=document.createElement("p"); p.textContent=`${key}. ${value}`; card.appendChild(p); } });
+        const result = document.createElement("p"); result.className = item.is_correct ? "correct" : "wrong";
+        result.textContent = `你的答案：${item.user_answer || "未作答"}；正确答案：${item.correct_answer || "暂无"}；${item.is_correct ? "回答正确" : "回答错误"}`; card.appendChild(result);
+        if (item.explanation) { const explanation=document.createElement("p"); explanation.className="explanation"; explanation.textContent=`解析：${item.explanation}`; card.appendChild(explanation); }
+        list.appendChild(card);
+    });
+}
+function launchFireworks() {
+    const layer = document.getElementById("fireworksLayer");
+    if (!layer || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    layer.replaceChildren();
+    layer.hidden = false;
+    for (let burst = 0; burst < 5; burst++) {
+        const centerX = 12 + Math.random() * 76;
+        const centerY = 14 + Math.random() * 42;
+        for (let index = 0; index < 28; index++) {
+            const angle = Math.PI * 2 * index / 28 + Math.random() * 0.12;
+            const distance = 48 + Math.random() * 84;
+            const spark = document.createElement("span");
+            spark.className = "firework-spark";
+            spark.style.left = `${centerX}%`;
+            spark.style.top = `${centerY}%`;
+            spark.style.setProperty("--dx", `${Math.cos(angle) * distance}px`);
+            spark.style.setProperty("--dy", `${Math.sin(angle) * distance}px`);
+            spark.style.setProperty("--hue", String(Math.floor(Math.random() * 360)));
+            spark.style.setProperty("--spark-size", `${3 + Math.random() * 4}px`);
+            spark.style.animationDelay = `${burst * 110}ms`;
+            layer.appendChild(spark);
+        }
+    }
+    window.setTimeout(() => { layer.replaceChildren(); layer.hidden = true; }, 1900);
+}
+
+async function submitExam() {
+    const button = document.getElementById("submitBtn"); button.disabled = true; button.textContent = "正在提交…";
+    document.getElementById("submitMessage").textContent="";
+    const answerList = questions.map(q => ({ question_id:q.id, user_answer:answers[q.id] || null }));
+    try {
+        const response = await fetch("/api/submit-exam", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({answers:answerList}) });
+        const payload = await response.json();
+        if (!response.ok || !payload.success) { document.getElementById("submitMessage").textContent=payload.message||"提交失败"; return; }
+        const result = payload.data;
+        document.getElementById("quiz").hidden = true;
+        document.getElementById("result").style.display = "block";
+        document.getElementById("score").textContent = `${result.score} 分`;
+        if (Number(result.score) >= 80) launchFireworks();
+        document.getElementById("totalCount").textContent = result.total_questions;
+        document.getElementById("correctCount").textContent = result.correct_questions;
+        document.getElementById("wrongCount").textContent = result.wrong_questions;
+        document.getElementById("celebration").textContent = result.correct_questions > 0 ? `答对 ${result.correct_questions} 题，继续保持！` : "完成了一次练习，下一次会更好！";
+        renderDetails(questions.map(q => ({...q, ...(result.details || []).find(d => Number(d.question_id) === Number(q.id))})));
+    } catch (error) { console.error(error); document.getElementById("submitMessage").textContent="提交失败，请检查服务器。"; }
+    finally { button.disabled = false; button.textContent = "提交试卷"; }
+}
+document.getElementById("detailToggle").addEventListener("click", event => {
+    const details = document.getElementById("details"); details.hidden = !details.hidden;
+    event.currentTarget.textContent = details.hidden ? "查看答题详情" : "收起答题详情";
+    if (!details.hidden) details.scrollIntoView({behavior:"smooth",block:"start"});
+});
+loadQuestions();
+</script>
+</body>
+</html>

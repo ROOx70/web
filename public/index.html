@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#f5f7fb">
+    <title>在线答题系统</title>
+        <script src="/theme-boot.js"></script>
+    <link rel="stylesheet" href="/index.css">
+    <link rel="stylesheet" href="/wrong-answer-effects.css">
+    <link rel="stylesheet" href="/styles/color-themes.css">
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=1">
+    <link rel="apple-touch-icon" href="/favicon.png?v=1">
+</head>
+<body>
+<header class="header">
+    <a class="logo home-logo" href="/index.html">在线答题系统</a>
+    <div class="header-actions">
+        <a class="settings-link" href="/settings.html">设置</a>
+        <button class="login-btn" id="adminLink" type="button" hidden onclick="location.href='/admin.html'">管理题库</button>
+        <button class="login-btn" id="adminScoresLink" type="button" hidden onclick="location.href='/admin-scores.html'">查看成绩</button>
+        <button class="login-btn" id="accountButton" type="button" onclick="handleAccountAction()">登录</button>
+    </div>
+</header>
+<main class="container">
+    <h1>欢迎来到在线答题系统</h1>
+    <p>在线练习 · 自动判分 · 错题记录</p>
+    <div class="cards">
+        <section class="card"><h2>开始答题</h2><p>选择题库开始练习</p><button type="button" onclick="beginQuiz()">开始</button></section>
+        <section class="card"><h2>我的成绩</h2><p>查看自己的答题成绩</p><button type="button" onclick="openUserPanel('scores')">查看成绩</button></section>
+        <section class="card"><h2>错题本</h2><p>复习曾经做错的题目</p><button type="button" onclick="openUserPanel('wrong')">查看错题</button></section>
+        <section class="card"><h2>排行榜</h2><p>按历史考试总分查看排名</p><button type="button" onclick="openUserPanel('leaderboard')">查看排行</button></section>
+    </div>
+    <section class="content-panel" id="userPanel" aria-live="polite">
+        <div class="panel-toolbar"><h2 id="panelTitle"></h2><button type="button" onclick="closeUserPanel()">返回首页</button></div>
+        <div id="panelMessage"></div><div id="practiceAction"></div>
+        <section id="wrongPractice" class="wrong-practice" hidden aria-live="polite">
+            <div class="practice-meta"><div class="practice-progress" id="practiceProgress"></div><div id="practiceComboBadge" class="practice-combo" hidden></div></div>
+            <h3 id="practiceQuestion"></h3>
+            <div id="practiceOptions" class="practice-options"></div>
+            <div id="practiceFeedback" class="practice-feedback" role="status"></div>
+            <div class="practice-actions"><button type="button" id="practiceExit" onclick="exitWrongPractice()">返回错题列表</button><button type="button" class="practice-next" id="practiceNext" onclick="nextPracticeQuestion()" disabled>下一题</button></div>
+        </section>
+        <div class="record-list" id="recordList"></div><div id="recordDetail" class="record-detail"></div>
+    </section>
+</main>
+<div class="modal" id="loginModal" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+    <div class="login-box">
+        <div class="close" role="button" tabindex="0" aria-label="关闭" onclick="closeLogin()" onkeydown="if(event.key==='Enter'||event.key===' ')closeLogin()">×</div>
+        <h2 id="loginTitle">登录账号</h2>
+        <input class="input" id="username" type="text" placeholder="用户名（支持中文）" minlength="3" maxlength="50" autocomplete="username">
+        <select class="input" id="className" required aria-label="选择班级"><option value="">请选择班级（必选）</option><option>24级计算机</option><option>24级3D班</option><option>25级计算机</option></select>
+        <input class="input" id="password" type="password" placeholder="密码" autocomplete="current-password">
+        <button class="submit" id="authSubmit" type="button" onclick="submitAuth()">登录</button>
+        <div class="auth-switch"><span id="authPrompt">还没有账号？</span> <button type="button" id="authSwitch" onclick="toggleAuthMode()">立即注册</button></div>
+        <div id="message" role="status"></div>
+    </div>
+</div>
+<audio id="practiceCorrectSound" src="/sounds/correct-answer.wav" preload="auto"></audio>
+<script src="/quiz-sound.js"></script>
+<script src="/quiz-effects.js"></script>
+<script>
+let authMode="login";
+let afterAuth="home";
+let currentUser=null;
+let wrongPracticeQuestions=[];
+let wrongAnswerEffect="default";
+let practiceSessionQuestions=[];
+let practiceSessionTotal=0;
+let practiceAnsweredCount=0;
+let practiceCurrentRemoved=false;
+let practiceIndex=0;
+let practiceCorrectCount=0;
+let practiceAnswered=false;
+let practiceStreak=0;
+function openLogin(destination="home") { afterAuth=destination; setAuthMode("login"); document.getElementById("loginModal").style.display="flex"; document.getElementById("username").focus(); }
+function setAccountUser(user){currentUser=user||null;const button=document.getElementById("accountButton");button.classList.toggle("account-avatar-button",Boolean(currentUser?.avatar_url));button.setAttribute("aria-label",currentUser?(currentUser.avatar_url?`${currentUser.username}，打开用户设置`:"用户设置"):"登录");button.title=currentUser?"用户设置":"登录";button.replaceChildren();if(currentUser?.avatar_url){const image=document.createElement("img");image.className="account-avatar";image.src=currentUser.avatar_url;image.alt="";image.onerror=()=>{image.remove();button.classList.remove("account-avatar-button");button.textContent="用户设置";};button.appendChild(image);}else button.textContent=currentUser?"用户设置":"登录";document.getElementById("adminLink").hidden=currentUser?.role!=="admin";document.getElementById("adminScoresLink").hidden=currentUser?.role!=="admin";}
+function handleAccountAction(){if(currentUser){location.href="/user-settings.html";return;}openLogin();}
+function closeLogin() { document.getElementById("loginModal").style.display="none"; }
+function setAuthMode(mode) {
+    authMode=mode;
+    const registering=mode==="register";
+    document.getElementById("loginTitle").textContent=registering?"创建账号":"登录账号";
+    document.getElementById("authSubmit").textContent=registering?"注册":"登录";
+    document.getElementById("authPrompt").textContent=registering?"已有账号？":"还没有账号？";
+    document.getElementById("authSwitch").textContent=registering?"返回登录":"立即注册";
+    document.getElementById("password").autocomplete=registering?"new-password":"current-password";
+    document.getElementById("className").value=currentUser?.class_name||"";
+    document.getElementById("message").textContent="";
+}
+function toggleAuthMode() { setAuthMode(authMode==="login"?"register":"login"); }
+function optionText(item, letter) { return item[`option_${letter.toLowerCase()}`] || ""; }
+// Rules #2 and #13: wrap card content for intrinsic grid collapse and keep answered items out of the active queue.
+function renderReviewItem(item, index) {
+    const article=document.createElement("article"); article.className="review-item"; article.dataset.questionId=String(item.question_id);
+    const body=document.createElement("div");body.className="review-item-body";
+    const title=document.createElement("h3");title.textContent=`${index+1}. ${item.question}`;body.appendChild(title);
+    for(const letter of ["A","B","C","D"]){const value=optionText(item,letter);if(!String(value).trim())continue;const p=document.createElement("p");p.textContent=`${letter}. ${value}`;body.appendChild(p);}
+    const yours=document.createElement("p");yours.className="wrong-answer";yours.textContent=`你的答案：${item.user_answer||"未作答"}`;body.appendChild(yours);
+    const correct=document.createElement("p");correct.className="right-answer";correct.textContent=`正确答案：${item.correct_answer}`;body.appendChild(correct);
+    if(item.explanation){const exp=document.createElement("p");exp.textContent=`解析：${item.explanation}`;body.appendChild(exp);}
+    article.appendChild(body);return article;
+}
+async function openUserPanel(mode) {
+    afterAuth=mode;
+    const panel=document.getElementById("userPanel"), message=document.getElementById("panelMessage"), list=document.getElementById("recordList");
+    document.getElementById("panelTitle").textContent=mode==="scores"?"我的成绩":mode==="wrong"?"错题本":"排行榜";
+    panel.style.display="block"; message.textContent="正在加载…"; list.replaceChildren();list.hidden=false;
+    document.getElementById("recordDetail").replaceChildren();document.getElementById("recordDetail").hidden=false;
+    document.getElementById("practiceAction").replaceChildren();document.getElementById("practiceAction").hidden=false;
+    document.getElementById("wrongPractice").hidden=true;
+    panel.scrollIntoView({behavior:"smooth",block:"start"});
+    try {
+        const endpoint=mode==="scores"?"/api/exams":mode==="wrong"?"/api/wrong-answers":"/api/leaderboard";
+        // Rule #14: fetch preferences beside wrong-book records.
+        const preferenceRequest=mode==="wrong"?fetch("/api/user/preferences").catch(()=>null):Promise.resolve(null);
+        const [response,prefResponse]=await Promise.all([fetch(endpoint),preferenceRequest]);
+        if(mode==="wrong"&&prefResponse?.ok){const prefPayload=await prefResponse.json();wrongAnswerEffect=prefPayload.data?.wrong_answer_effect||"default";}
+        const payload=await response.json();
+        if(response.status===401){message.textContent="请先登录后查看";openLogin(mode);return;}
+        if(!response.ok||!payload.success)throw new Error(payload.message||"加载失败");
+        message.textContent="";
+        if(mode==="leaderboard"){
+            const entries=payload.data.entries||[], own=payload.data.current_user;
+            const ownSummary=document.createElement("div");ownSummary.className="leaderboard-own";
+            if(own){ownSummary.appendChild(createLeaderboardAvatar(own));const label=document.createElement("span");label.textContent=`你的排名：第 ${own.rank} 名 · 历史总分 ${own.total_score} 分`;ownSummary.appendChild(label);}
+            else ownSummary.textContent="你的排名：暂无 · 历史总分 0 分（完成一次考试后加入排名）";
+            document.getElementById("recordDetail").replaceChildren(ownSummary);
+            if(!entries.length){message.textContent="还没有已完成考试的用户，完成考试后就会出现在排行榜中。";return;}
+            const table=document.createElement("table");table.className="leaderboard-table";
+            const head=document.createElement("thead"),headRow=document.createElement("tr");
+            for(const label of ["排名","用户名","历史总分","考试次数"]){const cell=document.createElement("th");cell.scope="col";cell.textContent=label;headRow.appendChild(cell)}
+            head.appendChild(headRow);table.appendChild(head);
+            const body=document.createElement("tbody");
+            entries.forEach(row=>{const tr=document.createElement("tr");if(Number(row.user_id)===Number(own?.user_id))tr.className="leaderboard-self";for(const value of [`第 ${row.rank} 名`]){const td=document.createElement("td");td.textContent=value;tr.appendChild(td)}const userCell=document.createElement("td");userCell.className="leaderboard-user";userCell.append(createLeaderboardAvatar(row));const username=document.createElement("span");username.textContent=row.username;userCell.appendChild(username);tr.appendChild(userCell);for(const value of [`${row.total_score} 分`,row.exam_count]){const td=document.createElement("td");td.textContent=value;tr.appendChild(td)}body.appendChild(tr)});
+            table.appendChild(body);document.getElementById("recordList").replaceChildren(table);return;
+        }
+        if(mode==="wrong"){
+            if(!payload.data.length){message.textContent="目前还没有错题记录。";return;}
+            const seenQuestionIds=new Set();
+            wrongPracticeQuestions=payload.data.filter(item=>{
+                const id=Number(item.question_id);
+                if(seenQuestionIds.has(id))return false;
+                seenQuestionIds.add(id);
+                return true;
+            });
+            const practiceButton=document.createElement("button");
+            practiceButton.type="button";practiceButton.className="practice-start";
+            practiceButton.textContent=`练习错题（${wrongPracticeQuestions.length} 道）`;
+            practiceButton.addEventListener("click",startWrongPractice);
+            document.getElementById("practiceAction").replaceChildren(practiceButton);
+            payload.data.forEach((item,index)=>list.appendChild(renderReviewItem(item,index)));
+            return;
+        }
+        if(!payload.data.length){message.textContent="还没有考试记录，完成一次答题后成绩会显示在这里。";return;}
+        payload.data.forEach(exam=>{
+            const button=document.createElement("button");button.type="button";button.className="record-button";
+            const date=new Date(exam.created_at).toLocaleString("zh-CN");
+            button.innerHTML=`<span>${date}<br>${exam.correct_questions}/${exam.total_questions} 题答对</span><strong>${exam.score} 分 · 查看详情</strong>`;
+            button.addEventListener("click",()=>loadExamDetail(exam.exam_id));list.appendChild(button);
+        });
+    } catch(error){message.textContent=error.message;}
+}
+function createLeaderboardAvatar(user){
+    const avatar=document.createElement("span");avatar.className="leaderboard-avatar";avatar.setAttribute("aria-hidden","true");
+    const fallback=document.createElement("span");fallback.textContent=String(user.username||"?").trim().slice(0,1).toUpperCase();avatar.appendChild(fallback);
+    if(user.avatar_url){const image=document.createElement("img");image.src=user.avatar_url;image.alt="";image.addEventListener("error",()=>image.remove());avatar.appendChild(image);}
+    return avatar;
+}
+function startWrongPractice(){
+    if(!wrongPracticeQuestions.length)return;
+    practiceSessionQuestions=[...wrongPracticeQuestions];practiceIndex=0;practiceSessionTotal=practiceSessionQuestions.length;practiceAnsweredCount=0;practiceCurrentRemoved=false;practiceCorrectCount=0;practiceAnswered=false;practiceStreak=0;document.getElementById("wrongPractice").classList.remove("combo-shake");
+    document.getElementById("recordList").hidden=true;
+    document.getElementById("recordDetail").hidden=true;
+    document.getElementById("practiceAction").hidden=true;
+    document.getElementById("wrongPractice").hidden=false;
+    renderPracticeQuestion();
+    document.getElementById("wrongPractice").scrollIntoView({behavior:"smooth",block:"start"});
+}
+function renderPracticeQuestion(){
+    const item=practiceSessionQuestions[practiceIndex];
+    practiceAnswered=false;practiceCurrentRemoved=false;
+    document.getElementById("practiceProgress").textContent=`错题练习 · ${practiceAnsweredCount+1} / ${practiceSessionTotal}`;
+    document.getElementById("practiceQuestion").textContent=item.question;
+    const feedback=document.getElementById("practiceFeedback");feedback.replaceChildren();feedback.className="practice-feedback";
+    const combo=document.getElementById("practiceComboBadge");combo.hidden=true;combo.classList.remove("combo-pop");
+    const options=document.getElementById("practiceOptions");options.replaceChildren();options.hidden=false;
+    document.getElementById("practiceQuestion").hidden=false;
+    const next=document.getElementById("practiceNext");next.disabled=true;next.hidden=false;next.textContent=practiceIndex===practiceSessionQuestions.length-1?"完成练习":"下一题";
+    for(const letter of ["A","B","C","D"]){
+        if(!String(optionText(item,letter)).trim())continue;
+        const button=document.createElement("button");button.type="button";button.className="practice-option";
+        button.textContent=`${letter}. ${optionText(item,letter)}`;// Rule #10: keep the answer key separate from its visible label.
+        button.dataset.answer=letter;
+        button.addEventListener("click",()=>answerPracticeQuestion(letter,button));
+        options.appendChild(button);
+    }
+}
+async function answerPracticeQuestion(answer,selectedButton){
+    if(practiceAnswered)return;
+    practiceAnswered=true;
+    const item=practiceSessionQuestions[practiceIndex];
+    const feedback=document.getElementById("practiceFeedback");
+    feedback.textContent="正在核对答案…";
+    let isCorrect;
+    try {
+        const response=await fetch(`/api/wrong-answers/${item.question_id}/practice`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({answer})});
+        const payload=await response.json();
+        if(!response.ok||!payload.success)throw new Error(payload.message||"练习结果保存失败");
+        isCorrect=payload.is_correct;
+    } catch(error) {
+        practiceAnswered=false;
+        feedback.textContent=`保存失败：${error.message}。请检查数据库迁移后重试。`;
+        feedback.className="practice-feedback feedback-wrong";
+        return;
+    }
+    practiceAnsweredCount++;
+    const optionButtons=[...document.querySelectorAll("#practiceOptions .practice-option")];
+    optionButtons.forEach(button=>{
+        button.disabled=true;
+        const letter=button.dataset.answer;
+        if(letter===String(item.correct_answer).toUpperCase())button.classList.add("answer-is-correct");
+    });
+    selectedButton.classList.add(isCorrect?"practice-picked-correct":"practice-picked-wrong");
+    if(isCorrect){practiceCorrectCount++;practiceStreak++;window.quizEffects.burst(selectedButton);playPracticeCorrectSound();showPracticeCombo(true);}
+    else showPracticeCombo(false);
+    feedback.textContent=isCorrect?"答对了，这道题已从错题本移除。":`这次仍答错，题目会继续保留在错题本。正确答案：${item.correct_answer}`;
+    feedback.className=`practice-feedback ${isCorrect?"feedback-correct":"feedback-wrong"}`;
+    if(item.explanation){const explanation=document.createElement("p");explanation.textContent=`解析：${item.explanation}`;feedback.appendChild(explanation);}
+    if(isCorrect){
+        wrongPracticeQuestions=wrongPracticeQuestions.filter(question=>Number(question.question_id)!==Number(item.question_id));
+        practiceSessionQuestions=practiceSessionQuestions.filter(question=>Number(question.question_id)!==Number(item.question_id));practiceCurrentRemoved=true;
+        document.querySelectorAll(`.review-item[data-question-id="${String(item.question_id)}"]`).forEach(node=>{
+            if(wrongAnswerEffect!=="default"){
+                node.classList.add("is-correct");
+                // Rule #12: filter bubbled child animations, listen once per event, and retain a timeout fallback.
+                const cleanup=()=>{node.remove();};const onEnd=event=>{if(event.target===node&&event.animationName.startsWith("glass-card-")){cleanup();return;}node.addEventListener("animationend",onEnd,{once:true});};const onCancel=event=>{if(event.target===node&&event.animationName.startsWith("glass-card-")){cleanup();return;}node.addEventListener("animationcancel",onCancel,{once:true});};node.addEventListener("animationend",onEnd,{once:true});node.addEventListener("animationcancel",onCancel,{once:true});window.setTimeout(cleanup,2500);
+            } else node.remove();
+        });
+        const practiceButton=document.querySelector(".practice-start");
+        if(practiceButton){practiceButton.textContent=wrongPracticeQuestions.length?`继续练习错题（${wrongPracticeQuestions.length} 道）`:"错题已全部掌握";practiceButton.disabled=!wrongPracticeQuestions.length;}
+    }
+    document.getElementById("practiceNext").disabled=false;
+}
+function nextPracticeQuestion(){
+    if(!practiceAnswered)return;
+    if(practiceCurrentRemoved&&practiceIndex<practiceSessionQuestions.length){renderPracticeQuestion();return;}if(!practiceCurrentRemoved&&practiceIndex<practiceSessionQuestions.length-1){practiceIndex++;renderPracticeQuestion();return;}
+    document.getElementById("practiceProgress").textContent="练习完成";
+    document.getElementById("practiceQuestion").textContent=`本轮答对 ${practiceCorrectCount} / ${practiceSessionTotal} 道`;
+    document.getElementById("practiceOptions").hidden=true;
+    document.getElementById("practiceFeedback").textContent=wrongPracticeQuestions.length?`答对的题已移出错题本；还有 ${wrongPracticeQuestions.length} 道未掌握题目可以继续练习。`:"太好了，错题已经全部掌握并从错题本清除。";
+    document.getElementById("practiceFeedback").className="practice-feedback";
+    document.getElementById("practiceNext").hidden=true;
+}
+function exitWrongPractice(){
+    document.getElementById("wrongPractice").hidden=true;
+    document.getElementById("recordList").hidden=false;
+    document.getElementById("recordDetail").hidden=false;
+    document.getElementById("practiceAction").hidden=false;
+}
+function showPracticeCombo(isCorrect){
+    const badge=document.getElementById("practiceComboBadge"),practice=document.getElementById("wrongPractice");
+    badge.classList.remove("combo-pop");practice.classList.remove("combo-shake");
+    if(isCorrect&&practiceStreak>0){badge.hidden=false;badge.textContent=`🔥 ${practiceStreak} 连击`;void badge.offsetWidth;void practice.offsetWidth;badge.classList.add("combo-pop");practice.style.setProperty("--combo-shake-amplitude", `${Math.min(6, practiceStreak * 1)}px`);practice.classList.add("combo-shake");window.setTimeout(()=>practice.classList.remove("combo-shake"),420);}
+    else if(!isCorrect&&practiceStreak>0){practiceStreak=0;badge.hidden=false;badge.textContent="连击中断";window.setTimeout(()=>{if(practiceStreak===0)badge.hidden=true;},900);}
+    else badge.hidden=true;
+}
+function playPracticeCorrectSound(){window.quizSoundPlayer?.play(document.getElementById("practiceCorrectSound"), practiceStreak);}
+async function beginQuiz() {
+    try {
+        const response=await fetch("/api/me");
+        if(response.ok){location.href="/subjects.html";return;}
+    } catch(error) { console.error(error); }
+    openLogin("start");
+}
+async function loadExamDetail(examId) {
+    const detail=document.getElementById("recordDetail");detail.textContent="正在加载考试详情…";
+    try { const response=await fetch(`/api/exams/${examId}`);const payload=await response.json();if(!response.ok||!payload.success)throw new Error(payload.message||"加载失败");detail.replaceChildren();payload.data.details.forEach((item,index)=>detail.appendChild(renderReviewItem(item,index))); }
+    catch(error){detail.textContent=error.message;}
+}
+function closeUserPanel(){document.getElementById("userPanel").style.display="none";document.querySelector(".container").scrollIntoView({behavior:"smooth",block:"start"});}
+fetch("/api/me").then(response=>response.ok?response.json():null).then(payload=>{if(payload?.user)setAccountUser(payload.user);}).catch(()=>{});
+async function submitAuth() {
+    const username=document.getElementById("username").value.trim();
+    const password=document.getElementById("password").value;
+    const message=document.getElementById("message");
+    if(!username||!password){message.textContent="请输入用户名和密码";return;}
+    try {
+        const class_name=document.getElementById("className").value;
+        if(!class_name){message.textContent="请选择班级";return;}
+        const response=await fetch(authMode==="register"?"/api/register":"/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username,password,class_name})});
+        const data=await response.json();
+        if(response.ok&&data.success){
+            setAccountUser(data.user);
+            message.textContent=authMode==="register"?"注册成功":"登录成功";
+            const destination=afterAuth;
+            setTimeout(()=>{
+                if(destination==="start"){location.href="/subjects.html";return;}
+                closeLogin();
+                if(destination==="scores"||destination==="wrong"||destination==="leaderboard")openUserPanel(destination);
+            },350);
+        }
+        else message.textContent=data.message||(authMode==="register"?"注册失败":"登录失败");
+    } catch(error) { message.textContent="无法连接服务器"; console.error(error); }
+}
+document.getElementById("password").addEventListener("keydown",event=>{if(event.key==="Enter")submitAuth();});
+document.getElementById("loginModal").addEventListener("click",event=>{if(event.target.id==="loginModal")closeLogin();});
+</script>
+</body>
+</html>
