@@ -3,6 +3,7 @@
   color-scheme: light;
   --page: #f4f6fb;
   --panel: #fff;
+  --surface: #fff;
   --text: #182338;
   --muted: #68758b;
   --border: #e1e7f0;
@@ -19,6 +20,7 @@
   color-scheme: dark;
   --page: #101522;
   --panel: #191f30;
+  --surface: #1f2739;
   --text: #eef1fa;
   --muted: #a4adc1;
   --border: #2d3549;
