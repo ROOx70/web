@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#f2f8ff">
     <title>在线答题系统</title>
         <script src="/theme-boot.js"></script>
-    <link rel="stylesheet" href="/index.css">
+    <link rel="stylesheet" href="/index.css?v=20261213c">
     <link rel="stylesheet" href="/styles/color-themes.css">
     <link rel="stylesheet" href="/styles/app-shell.css?v=20261213b">
     <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=1">
@@ -93,6 +93,20 @@
         <div id="message" role="status"></div>
     </div>
 </div>
+<div class="detail-drawer" id="examDrawer" hidden>
+    <div class="detail-drawer-backdrop" data-drawer-close></div>
+    <aside class="detail-drawer-panel" role="dialog" aria-modal="true" aria-labelledby="examDrawerTitle" tabindex="-1">
+        <header class="detail-drawer-head">
+            <div>
+                <p class="eyebrow">EXAM DETAIL</p>
+                <h2 id="examDrawerTitle">考试详情</h2>
+                <p class="detail-drawer-meta" id="examDrawerMeta"></p>
+            </div>
+            <button type="button" class="detail-drawer-close" id="examDrawerClose" aria-label="关闭考试详情">×</button>
+        </header>
+        <div class="detail-drawer-body" id="examDrawerBody"></div>
+    </aside>
+</div>
 <audio id="practiceCorrectSound" src="/sounds/correct-answer.wav" preload="auto"></audio>
 <script src="/quiz-sound.js"></script>
 <script src="/quiz-effects.js"></script>
@@ -160,7 +174,7 @@ function setAuthMode(mode) {
 function toggleAuthMode() { setAuthMode(authMode==="login"?"register":"login"); }
 function optionText(item, letter) { return item[`option_${letter.toLowerCase()}`] || ""; }
 // Rules #2 and #13: wrap card content for intrinsic grid collapse and keep answered items out of the active queue.
-function renderReviewItem(item, index) {
+function renderReviewItem(item, index, options = {}) {
     const article=document.createElement("article"); article.className="review-item"; article.dataset.questionId=String(item.question_id);
     const body=document.createElement("div");body.className="review-item-body";
     const title=document.createElement("h3");title.textContent=`${index+1}. ${item.question}`;body.appendChild(title);
@@ -168,7 +182,7 @@ function renderReviewItem(item, index) {
     const yours=document.createElement("p");yours.className="wrong-answer";yours.textContent=`你的答案：${item.user_answer||"未作答"}`;body.appendChild(yours);
     const correct=document.createElement("p");correct.className="right-answer";correct.textContent=`正确答案：${item.correct_answer}`;body.appendChild(correct);
     if(item.explanation){const exp=document.createElement("p");exp.textContent=`解析：${item.explanation}`;body.appendChild(exp);}
-    const review=document.createElement("p");review.className="review-schedule";review.dataset.reviewStatus="true";review.textContent="答对一次即可移出错题本";body.appendChild(review);
+    if(options.showReviewStatus !== false){const review=document.createElement("p");review.className="review-schedule";review.dataset.reviewStatus="true";review.textContent="答对一次即可移出错题本";body.appendChild(review);}
     article.appendChild(body);return article;
 }
 async function openUserPanel(mode) {
@@ -240,7 +254,8 @@ async function openUserPanel(mode) {
             const button=document.createElement("button");button.type="button";button.className="record-button";
             const date=new Date(exam.created_at).toLocaleString("zh-CN");
             button.innerHTML=`<span>${date}<br>${exam.correct_questions}/${exam.total_questions} 题答对</span><strong>${exam.score} 分 · 查看详情</strong>`;
-            button.addEventListener("click",()=>loadExamDetail(exam.exam_id));list.appendChild(button);
+            button.setAttribute("aria-haspopup","dialog");
+            button.addEventListener("click",()=>loadExamDetail(exam.exam_id,button));list.appendChild(button);
         });
     } catch(error){message.textContent=error.message;}
 }
@@ -358,10 +373,53 @@ async function beginQuiz() {
     } catch(error) { console.error(error); }
     openLogin("start");
 }
-async function loadExamDetail(examId) {
-    const detail=document.getElementById("recordDetail");detail.textContent="正在加载考试详情…";
-    try { const response=await fetch(`/api/exams/${examId}`);const payload=await response.json();if(!response.ok||!payload.success)throw new Error(payload.message||"加载失败");detail.replaceChildren();payload.data.details.forEach((item,index)=>detail.appendChild(renderReviewItem(item,index))); }
-    catch(error){detail.textContent=error.message;}
+let examDrawerTrigger=null;
+function openExamDrawer(trigger){
+    const drawer=document.getElementById("examDrawer");
+    if(!drawer.hidden)return;
+    examDrawerTrigger=trigger||document.activeElement;
+    drawer.hidden=false;
+    document.body.classList.add("drawer-open");
+    void drawer.offsetWidth;
+    drawer.classList.add("is-open");
+    document.getElementById("examDrawerClose").focus();
+}
+function closeExamDrawer(){
+    const drawer=document.getElementById("examDrawer");
+    if(drawer.hidden)return;
+    drawer.classList.remove("is-open");
+    document.body.classList.remove("drawer-open");
+    window.setTimeout(()=>{if(!drawer.classList.contains("is-open"))drawer.hidden=true;},260);
+    if(examDrawerTrigger&&typeof examDrawerTrigger.focus==="function")examDrawerTrigger.focus();
+    examDrawerTrigger=null;
+}
+document.getElementById("examDrawerClose").addEventListener("click",closeExamDrawer);
+document.querySelector("#examDrawer .detail-drawer-backdrop").addEventListener("click",closeExamDrawer);
+document.addEventListener("keydown",event=>{
+    const drawer=document.getElementById("examDrawer");
+    if(drawer.hidden)return;
+    if(event.key==="Escape"){event.preventDefault();closeExamDrawer();return;}
+    if(event.key!=="Tab")return;
+    const focusable=[...drawer.querySelectorAll("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])")].filter(element=>!element.disabled&&element.offsetParent!==null);
+    if(!focusable.length)return;
+    const first=focusable[0],last=focusable[focusable.length-1];
+    if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
+    else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+});
+async function loadExamDetail(examId,trigger) {
+    const body=document.getElementById("examDrawerBody"),meta=document.getElementById("examDrawerMeta");
+    openExamDrawer(trigger);
+    body.textContent="正在加载考试详情…";meta.textContent="";
+    try {
+        const response=await fetch(`/api/exams/${examId}`);
+        const payload=await response.json();
+        if(!response.ok||!payload.success)throw new Error(payload.message||"加载失败");
+        const data=payload.data;
+        meta.textContent=`${new Date(data.created_at).toLocaleString("zh-CN")} · ${data.correct_questions}/${data.total_questions} 题答对 · ${data.score} 分`;
+        body.replaceChildren();
+        data.details.forEach((item,index)=>body.appendChild(renderReviewItem(item,index,{showReviewStatus:false})));
+    }
+    catch(error){body.textContent=error.message;}
 }
 function closeUserPanel(){document.getElementById("userPanel").style.display="none";setDashboardNavActive("home");document.querySelector(".dashboard-layout").scrollIntoView({behavior:"smooth",block:"start"});}
 fetch("/api/me").then(response=>response.ok?response.json():null).then(payload=>{if(payload?.user)setAccountUser(payload.user);}).catch(()=>{});
