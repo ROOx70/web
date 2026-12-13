@@ -376,7 +376,6 @@ async function beginQuiz() {
 let examDrawerTrigger=null;
 function openExamDrawer(trigger){
     const drawer=document.getElementById("examDrawer");
-    if(!drawer.hidden)return;
     examDrawerTrigger=trigger||document.activeElement;
     drawer.hidden=false;
     document.body.classList.add("drawer-open");
