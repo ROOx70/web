@@ -1201,17 +1201,27 @@ app.get("/api/exams", requireLogin, async (req, res) => {
     }
 });
 
-// 全站排行榜：按用户历史考试 score 累加排序，并返回当前用户名次。
+// 全站排行榜：按平均分排名（同分比较最高分、考试次数），并返回当前用户名次。
+// 不再累加历史总分，避免多考几次就把名次刷高。
 app.get("/api/leaderboard", requireLogin, async (req, res) => {
     try {
         const [rows] = await db.query(
-            `SELECT u.id AS user_id, u.username, u.avatar_url, SUM(e.score) AS total_score, COUNT(e.id) AS exam_count
+            `SELECT u.id AS user_id, u.username, u.avatar_url,
+                    COUNT(e.id) AS exam_count,
+                    ROUND(AVG(e.score), 1) AS average_score,
+                    MAX(e.score) AS best_score
              FROM users u
              JOIN exam_records e ON e.user_id = u.id
-             GROUP BY u.id, u.username
-             ORDER BY total_score DESC, exam_count DESC, u.username ASC`
+             GROUP BY u.id, u.username, u.avatar_url
+             ORDER BY AVG(e.score) DESC, MAX(e.score) DESC, COUNT(e.id) DESC, u.username ASC`
         );
-        const ranked = rows.map((row, index) => ({ ...row, rank: index + 1 }));
+        const ranked = rows.map((row, index) => ({
+            ...row,
+            exam_count: Number(row.exam_count),
+            average_score: Number(row.average_score),
+            best_score: Number(row.best_score),
+            rank: index + 1
+        }));
         const own = ranked.find(row => Number(row.user_id) === Number(req.session.user.id)) || null;
         res.json({ success: true, data: { entries: ranked.slice(0, 100), current_user: own, total_users: ranked.length } });
     } catch (error) {

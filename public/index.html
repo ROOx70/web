@@ -56,7 +56,7 @@
                 <button class="dashboard-action-card" type="button" onclick="openUserPanel('favorites')"><span class="dashboard-action-icon is-pink" aria-hidden="true">♡</span><strong>我的收藏</strong><small>整理想重点练习的题目</small><span class="dashboard-action-arrow" aria-hidden="true">→</span></button>
                 <button class="dashboard-action-card" type="button" onclick="openUserPanel('learning')"><span class="dashboard-action-icon is-blue" aria-hidden="true">◷</span><strong>学习分析</strong><small>查看薄弱科目和复习提醒</small><span class="dashboard-action-arrow" aria-hidden="true">→</span></button>
                 <button class="dashboard-action-card" type="button" onclick="openUserPanel('scores')"><span class="dashboard-action-icon is-yellow" aria-hidden="true">▤</span><strong>查看成绩</strong><small>整理考试记录和详情</small><span class="dashboard-action-arrow" aria-hidden="true">→</span></button>
-                <button class="dashboard-action-card" type="button" onclick="openUserPanel('leaderboard')"><span class="dashboard-action-icon is-blue" aria-hidden="true">☆</span><strong>学习排行</strong><small>查看历史总分排名</small><span class="dashboard-action-arrow" aria-hidden="true">→</span></button>
+                <button class="dashboard-action-card" type="button" onclick="openUserPanel('leaderboard')"><span class="dashboard-action-icon is-blue" aria-hidden="true">☆</span><strong>学习排行</strong><small>按平均分查看排名</small><span class="dashboard-action-arrow" aria-hidden="true">→</span></button>
             </div>
         </section>
         <section class="dashboard-section study-tips" aria-labelledby="studyTipsTitle">
@@ -190,17 +190,19 @@ async function openUserPanel(mode) {
         message.textContent="";
         if(mode==="leaderboard"){
             const entries=payload.data.entries||[], own=payload.data.current_user;
+            const formatScore=value=>{const number=Number(value)||0;return Number.isInteger(number)?String(number):number.toFixed(1)};
             const ownSummary=document.createElement("div");ownSummary.className="leaderboard-own";
-            if(own){ownSummary.appendChild(createLeaderboardAvatar(own));const label=document.createElement("span");label.textContent=`你的排名：第 ${own.rank} 名 · 历史总分 ${own.total_score} 分`;ownSummary.appendChild(label);}
-            else ownSummary.textContent="你的排名：暂无 · 历史总分 0 分（完成一次考试后加入排名）";
-            document.getElementById("recordDetail").replaceChildren(ownSummary);
+            if(own){ownSummary.appendChild(createLeaderboardAvatar(own));const label=document.createElement("span");label.textContent=`你的排名：第 ${own.rank} 名 · 平均分 ${formatScore(own.average_score)} 分 · 考试 ${own.exam_count} 次`;ownSummary.appendChild(label);}
+            else ownSummary.textContent="你的排名：暂无 · 完成一次考试后加入排名";
+            const ruleNote=document.createElement("p");ruleNote.className="learning-summary";ruleNote.textContent="按平均分排名，同分依次比较最高分和考试次数。";
+            document.getElementById("recordDetail").replaceChildren(ownSummary,ruleNote);
             if(!entries.length){message.textContent="还没有已完成考试的用户，完成考试后就会出现在排行榜中。";return;}
             const table=document.createElement("table");table.className="leaderboard-table";
             const head=document.createElement("thead"),headRow=document.createElement("tr");
-            for(const label of ["排名","用户名","历史总分","考试次数"]){const cell=document.createElement("th");cell.scope="col";cell.textContent=label;headRow.appendChild(cell)}
+            for(const label of ["排名","用户名","平均分","考试次数"]){const cell=document.createElement("th");cell.scope="col";cell.textContent=label;headRow.appendChild(cell)}
             head.appendChild(headRow);table.appendChild(head);
             const body=document.createElement("tbody");
-            entries.forEach(row=>{const tr=document.createElement("tr");if(Number(row.user_id)===Number(own?.user_id))tr.className="leaderboard-self";for(const value of [`第 ${row.rank} 名`]){const td=document.createElement("td");td.textContent=value;tr.appendChild(td)}const userCell=document.createElement("td");userCell.className="leaderboard-user";userCell.append(createLeaderboardAvatar(row));const username=document.createElement("span");username.textContent=row.username;userCell.appendChild(username);tr.appendChild(userCell);for(const value of [`${row.total_score} 分`,row.exam_count]){const td=document.createElement("td");td.textContent=value;tr.appendChild(td)}body.appendChild(tr)});
+            entries.forEach(row=>{const tr=document.createElement("tr");if(Number(row.user_id)===Number(own?.user_id))tr.className="leaderboard-self";for(const value of [`第 ${row.rank} 名`]){const td=document.createElement("td");td.textContent=value;tr.appendChild(td)}const userCell=document.createElement("td");userCell.className="leaderboard-user";userCell.append(createLeaderboardAvatar(row));const username=document.createElement("span");username.textContent=row.username;userCell.appendChild(username);tr.appendChild(userCell);for(const value of [`${formatScore(row.average_score)} 分`,row.exam_count]){const td=document.createElement("td");td.textContent=value;tr.appendChild(td)}body.appendChild(tr)});
             table.appendChild(body);document.getElementById("recordList").replaceChildren(table);return;
         }
         if(mode==="favorites"){
