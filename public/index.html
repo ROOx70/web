@@ -126,7 +126,7 @@ async function loadDashboardStats(){
         const correctCount=exams.reduce((sum,item)=>sum+Math.max(0,Number(item.correct_questions)||0),0);
         const wrongCount=Number(learningPayload.data?.due_count)||0;
         const accuracy=questionCount?`${Math.round(correctCount/questionCount*100)}%`:"—";
-        const note=exams.length?`按 ${exams.length} 次考试统计；${new Set(wrongRows.map(item=>String(item.question_id))).size} 道未掌握错题中有 ${wrongCount} 道到期。`:"完成考试后，这里会显示你的学习数据。";
+        const note=exams.length?`按 ${exams.length} 次考试统计；${new Set(wrongRows.map(item=>String(item.question_id))).size} 道错题在错题本中，答对即可移出。`:"完成考试后，这里会显示你的学习数据。";
         setDashboardStatValues(exams.length,wrongCount,accuracy,note);
     }catch(error){setDashboardStatValues("—","—","—","学习数据暂时无法加载，请稍后再试。");}
 }
@@ -168,7 +168,7 @@ function renderReviewItem(item, index) {
     const yours=document.createElement("p");yours.className="wrong-answer";yours.textContent=`你的答案：${item.user_answer||"未作答"}`;body.appendChild(yours);
     const correct=document.createElement("p");correct.className="right-answer";correct.textContent=`正确答案：${item.correct_answer}`;body.appendChild(correct);
     if(item.explanation){const exp=document.createElement("p");exp.textContent=`解析：${item.explanation}`;body.appendChild(exp);}
-    const review=document.createElement("p");review.className="review-schedule";review.dataset.reviewStatus="true";review.textContent=Number(item.review_count)>0?(Number(item.review_due)?`到期复习 · 已连续答对 ${item.review_count}/3 次`:`下次复习：${new Date(item.next_review_at).toLocaleDateString("zh-CN")} · 已连续答对 ${item.review_count}/3 次`):"尚未完成间隔复习";body.appendChild(review);
+    const review=document.createElement("p");review.className="review-schedule";review.dataset.reviewStatus="true";review.textContent="答对一次即可移出错题本";body.appendChild(review);
     article.appendChild(body);return article;
 }
 async function openUserPanel(mode) {
@@ -215,7 +215,7 @@ async function openUserPanel(mode) {
             const summary=document.createElement("p");summary.className="learning-summary";summary.textContent=`完成 ${stats.exam_count} 次考试，累计答题 ${stats.answer_count} 题，正确率 ${stats.answer_count?accuracy+"%":"暂无数据"}。${stats.due_count} 道错题已到复习时间。`;document.getElementById("recordDetail").replaceChildren(summary);
             if(stats.due_count){const reviewButton=document.createElement("button");reviewButton.type="button";reviewButton.className="practice-start";reviewButton.textContent=`现在复习到期错题（${stats.due_count} 道）`;reviewButton.onclick=()=>openUserPanel("wrong");document.getElementById("practiceAction").replaceChildren(reviewButton)}
             if(stats.weak_subjects?.length){const heading=document.createElement("h3");heading.textContent="需要多练习的科目";list.appendChild(heading);stats.weak_subjects.forEach(subject=>{const row=document.createElement("article");row.className="review-item";const title=document.createElement("h3");title.textContent=subject.subject_name;const detail=document.createElement("p");detail.textContent=`答题 ${subject.answered_count} 道 · 答错 ${subject.wrong_count} 道 · 正确率 ${subject.accuracy??0}%`;row.append(title,detail);list.appendChild(row)})}
-            if(stats.weak_questions?.length){const heading=document.createElement("h3");heading.textContent="薄弱题目与复习进度";list.appendChild(heading);stats.weak_questions.forEach(item=>{const row=document.createElement("article");row.className="review-item";const title=document.createElement("h3");title.textContent=item.question;const detail=document.createElement("p");detail.textContent=`${item.subject_name}${item.topic_name?` · ${item.topic_name}`:""} · 答对 ${item.correct_count}/${item.attempt_count} 次 · 间隔复习 ${item.review_count}/3`;row.append(title,detail);list.appendChild(row)})}
+            if(stats.weak_questions?.length){const heading=document.createElement("h3");heading.textContent="薄弱题目与复习进度";list.appendChild(heading);stats.weak_questions.forEach(item=>{const row=document.createElement("article");row.className="review-item";const title=document.createElement("h3");title.textContent=item.question;const detail=document.createElement("p");detail.textContent=`${item.subject_name}${item.topic_name?` · ${item.topic_name}`:""} · 答对 ${item.correct_count}/${item.attempt_count} 次`;row.append(title,detail);list.appendChild(row)})}
             if(!stats.weak_subjects?.length&&!stats.weak_questions?.length)message.textContent="目前还没有足够的答题记录形成薄弱点分析。继续完成练习后，这里会逐步显示重点复习内容。";return;
         }
         if(mode==="wrong"){
@@ -313,17 +313,16 @@ async function answerPracticeQuestion(answer,selectedButton){
     if(isCorrect){practiceCorrectCount++;practiceStreak++;window.quizEffects.burst(selectedButton);playPracticeCorrectSound();showPracticeCombo(true);}
     else showPracticeCombo(false);
     const payload=practiceResult;
-    feedback.textContent=isCorrect?(payload.mastered?"连续复习三次答对，已标记掌握。":`本次答对（${payload.review_count}/3），下次复习：${new Date(payload.next_review_at).toLocaleDateString("zh-CN")}。`):`这次仍答错，复习进度已重置。正确答案：${item.correct_answer}`;
+    feedback.textContent=isCorrect?"答对了，已从错题本移除。":`这次仍答错，已保留在错题本。正确答案：${item.correct_answer}`;
     feedback.className=`practice-feedback ${isCorrect?"feedback-correct":"feedback-wrong"}`;
     if(item.explanation){const explanation=document.createElement("p");explanation.textContent=`解析：${item.explanation}`;feedback.appendChild(explanation);}
     practiceSessionQuestions=practiceSessionQuestions.filter(question=>Number(question.question_id)!==Number(item.question_id));practiceCurrentRemoved=true;
-    const reviewDate=payload.next_review_at?new Date(payload.next_review_at).toLocaleDateString("zh-CN"):"";
-    document.querySelectorAll(`.review-item[data-question-id="${String(item.question_id)}"] [data-review-status="true"]`).forEach(node=>node.textContent=payload.mastered?"已掌握 · 连续复习三次答对":isCorrect?`下次复习：${reviewDate} · 已连续答对 ${payload.review_count}/3 次`:"需要重新复习 · 答错后进度已重置");
+    document.querySelectorAll(`.review-item[data-question-id="${String(item.question_id)}"] [data-review-status="true"]`).forEach(node=>node.textContent=payload.mastered?"已移出错题本":"仍在错题本中");
     if(payload.mastered){
         wrongPracticeQuestions=wrongPracticeQuestions.filter(question=>Number(question.question_id)!==Number(item.question_id));
         document.querySelectorAll(`.review-item[data-question-id="${String(item.question_id)}"]`).forEach(node=>node.remove());
         const practiceButton=document.querySelector(".practice-start");
-        if(practiceButton){practiceButton.textContent=wrongPracticeQuestions.length?`继续练习错题（${wrongPracticeQuestions.length} 道）`:"错题已全部掌握";practiceButton.disabled=!wrongPracticeQuestions.length;}
+        if(practiceButton){practiceButton.textContent=wrongPracticeQuestions.length?`继续练习错题（${wrongPracticeQuestions.length} 道）`:"错题已全部移出";practiceButton.disabled=!wrongPracticeQuestions.length;}
     }
     document.getElementById("practiceNext").disabled=false;
 }
@@ -333,7 +332,7 @@ function nextPracticeQuestion(){
     document.getElementById("practiceProgress").textContent="练习完成";
     document.getElementById("practiceQuestion").textContent=`本轮答对 ${practiceCorrectCount} / ${practiceSessionTotal} 道`;
     document.getElementById("practiceOptions").hidden=true;
-    document.getElementById("practiceFeedback").textContent=wrongPracticeQuestions.length?`本轮完成；还有 ${wrongPracticeQuestions.length} 道题待复习，答对后按间隔继续巩固。`:"太好了，错题已经全部掌握并从错题本清除。";
+    document.getElementById("practiceFeedback").textContent=wrongPracticeQuestions.length?`本轮完成；还有 ${wrongPracticeQuestions.length} 道题在错题本中，答对即可移出。`:"太好了，错题已经全部移出错题本。";
     document.getElementById("practiceFeedback").className="practice-feedback";
     document.getElementById("practiceNext").hidden=true;
 }

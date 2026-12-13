@@ -1297,12 +1297,10 @@ app.post("/api/wrong-answers/:questionId/practice", requireLogin, async (req, re
         if (!rows.length) return res.status(404).json({ success: false, message: "题目不存在" });
         if ((answer === "C" && !String(rows[0].option_c || "").trim()) || (answer === "D" && !String(rows[0].option_d || "").trim())) return res.status(400).json({ success: false, message: "该题没有此选项" });
         const isCorrect = answer === String(rows[0].answer).toUpperCase();
-        const [progressRows] = await db.query("SELECT review_count FROM user_question_progress WHERE user_id = ? AND question_id = ? LIMIT 1", [req.session.user.id, questionId]);
-        const previousReviews = Number(progressRows[0]?.review_count || 0);
-        const reviewCount = isCorrect ? previousReviews + 1 : 0;
-        const mastered = isCorrect && reviewCount >= 3;
-        const reviewDays = reviewCount === 1 ? 1 : reviewCount === 2 ? 3 : 7;
-        const nextReviewAt = mastered ? null : isCorrect ? new Date(Date.now() + reviewDays * 86400000) : new Date();
+        // 错题本口径：答对一次即标记掌握并移出错题本；之后再次答错会由判题接口重新加回。
+        const reviewCount = isCorrect ? 3 : 0;
+        const mastered = isCorrect;
+        const nextReviewAt = isCorrect ? null : new Date();
         await db.query(
             `INSERT INTO user_question_progress
                  (user_id, question_id, mastered, attempt_count, correct_count, last_attempt_at, next_review_at, review_count)
