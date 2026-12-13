@@ -1944,8 +1944,11 @@ app.post("/api/admin/questions/:id/restore", requireAdmin, async (req, res) => {
 // ====================
 // 启动服务器
 // ====================
-app.listen(PORT, "0.0.0.0", () => {
+// 默认只监听本机回环地址：公网访问统一走 nginx 反向代理，
+// 避免 3000 端口被绕过 nginx 直接访问。需要局域网调试时可用 HOST 环境变量覆盖。
+const HOST = process.env.HOST || "127.0.0.1";
+app.listen(PORT, HOST, () => {
     console.log(
-        `答题网站服务器已启动：http://0.0.0.0:${PORT}`
+        `答题网站服务器已启动：http://${HOST}:${PORT}`
     );
 });
