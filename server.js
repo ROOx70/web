@@ -67,6 +67,14 @@ sessionCleanupTimer.unref();
 // ====================
 app.use(express.json({ limit: "15mb" }));
 
+// 基础安全响应头：避免 MIME 嗅探、被第三方页面嵌入以及来源路径泄露。
+app.use((_req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("X-Frame-Options", "SAMEORIGIN");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    next();
+});
+
 app.use(express.static(path.join(__dirname, "public")));
 
 // ====================
@@ -86,6 +94,50 @@ app.use(session({
 }));
 
 // ====================
+// 登录安全辅助
+// ====================
+// 登录失败按用户名限流，避免暴力猜解密码；只记录失败次数，不影响正常登录。
+const LOGIN_FAILURE_LIMIT = 15;
+const LOGIN_FAILURE_WINDOW_MS = 10 * 60 * 1000;
+const LOGIN_BLOCK_MS = 5 * 60 * 1000;
+const loginFailures = new Map();
+
+function readLoginFailure(key) {
+    const record = loginFailures.get(key);
+    if (!record) return null;
+    if (record.blockedUntil && record.blockedUntil > Date.now()) return record;
+    if (Date.now() - record.firstFailureAt > LOGIN_FAILURE_WINDOW_MS) {
+        loginFailures.delete(key);
+        return null;
+    }
+    return record;
+}
+
+function recordLoginFailure(key) {
+    const now = Date.now();
+    const record = readLoginFailure(key) || { count: 0, firstFailureAt: now, blockedUntil: 0 };
+    record.count += 1;
+    if (record.count >= LOGIN_FAILURE_LIMIT) {
+        record.blockedUntil = now + LOGIN_BLOCK_MS;
+        record.count = 0;
+        record.firstFailureAt = now;
+    }
+    loginFailures.set(key, record);
+    if (loginFailures.size > 5000) {
+        for (const [storedKey, storedRecord] of loginFailures) {
+            if (!storedRecord.blockedUntil || storedRecord.blockedUntil <= now) loginFailures.delete(storedKey);
+        }
+    }
+}
+
+// 登录成功后重新生成会话编号，避免会话固定攻击。
+function regenerateSession(req) {
+    return new Promise((resolve, reject) => {
+        req.session.regenerate(error => (error ? reject(error) : resolve()));
+    });
+}
+
+// ====================
 // 测试 API
 // ====================
 app.get("/api/test", (req, res) => {
@@ -98,7 +150,7 @@ app.get("/api/test", (req, res) => {
 // ====================
 // MySQL 测试
 // ====================
-app.get("/api/db-test", async (req, res) => {
+app.get("/api/db-test", requireAdmin, async (req, res) => {
     try {
         const [rows] = await db.query("SELECT 1 AS result");
 
@@ -120,7 +172,7 @@ app.get("/api/db-test", async (req, res) => {
 // ====================
 // 用户列表测试
 // ====================
-app.get("/api/users", async (req, res) => {
+app.get("/api/users", requireAdmin, async (req, res) => {
     try {
         const [rows] = await db.query(
             "SELECT id, username, created_at FROM users"
@@ -156,12 +208,23 @@ app.post("/api/login", async (req, res) => {
             });
         }
 
+        const loginKey = username.toLowerCase();
+        const blocked = readLoginFailure(loginKey);
+        if (blocked?.blockedUntil > Date.now()) {
+            const minutes = Math.max(1, Math.ceil((blocked.blockedUntil - Date.now()) / 60000));
+            return res.status(429).json({
+                success: false,
+                message: `密码错误次数过多，请在 ${minutes} 分钟后再试`
+            });
+        }
+
         const [rows] = await db.query(
             "SELECT id, username, password, role, avatar_url, class_name FROM users WHERE username = ? LIMIT 1",
             [username]
         );
 
         if (rows.length === 0) {
+            recordLoginFailure(loginKey);
             return res.status(401).json({
                 success: false,
                 message: "用户名或密码错误"
@@ -176,6 +239,7 @@ app.post("/api/login", async (req, res) => {
         );
 
         if (!passwordCorrect) {
+            recordLoginFailure(loginKey);
             return res.status(401).json({
                 success: false,
                 message: "用户名或密码错误"
@@ -185,6 +249,9 @@ app.post("/api/login", async (req, res) => {
         // Treat the class selected on this login as the persisted value. This also
         // repairs accounts created before the class field was introduced.
         await db.query("UPDATE users SET class_name = ? WHERE id = ?", [className, user.id]);
+
+        loginFailures.delete(loginKey);
+        await regenerateSession(req);
 
         // 保存登录状态
         req.session.user = {
@@ -236,6 +303,7 @@ app.post("/api/register", async (req, res) => {
         if (existing.length) return res.status(409).json({ success: false, message: "用户名已被注册" });
         const hash = await bcrypt.hash(password, 10);
         const [created] = await db.query("INSERT INTO users (username, password, class_name) VALUES (?, ?, ?)", [username, hash, className]);
+        await regenerateSession(req);
         req.session.user = { id: created.insertId, username, role: "user", avatar_url: null, class_name: className };
         res.status(201).json({ success: true, message: "注册成功", user: req.session.user });
     } catch (error) {
@@ -866,30 +934,59 @@ app.post("/api/submit-exam", requireLogin, async (req, res) => {
     const connection = await db.getConnection();
 
     try {
-        const { answers } = req.body;
+        const rawAnswers = req.body.answers;
 
         // 检查参数
-        if (!Array.isArray(answers)) {
+        if (!Array.isArray(rawAnswers)) {
             return res.status(400).json({
                 success: false,
                 message: "提交的数据格式不正确"
             });
         }
 
-        if (answers.length === 0) {
+        if (rawAnswers.length === 0) {
             return res.status(400).json({
                 success: false,
                 message: "没有提交任何答案"
             });
         }
 
-        // 开启事务
-        await connection.beginTransaction();
+        if (rawAnswers.length > 1000) {
+            return res.status(400).json({
+                success: false,
+                message: "单次提交的题目不能超过 1000 道"
+            });
+        }
+
+        // 同一道题重复提交只计一次，避免靠重复题目拉高得分。
+        const submittedAnswers = new Map();
+        for (const item of rawAnswers) {
+            if (!item || typeof item !== "object") {
+                return res.status(400).json({
+                    success: false,
+                    message: "提交的数据格式不正确"
+                });
+            }
+            const questionId = Number(item.question_id);
+            if (!Number.isInteger(questionId) || questionId < 1) {
+                return res.status(400).json({
+                    success: false,
+                    message: "提交的题目编号无效"
+                });
+            }
+            if (submittedAnswers.has(questionId)) continue;
+            const rawAnswer = item.answer ?? item.user_answer;
+            const letter = rawAnswer === null || rawAnswer === undefined ? "" : String(rawAnswer).trim().slice(0, 4).toUpperCase();
+            submittedAnswers.set(questionId, ["A", "B", "C", "D"].includes(letter) ? letter : null);
+        }
 
         // 获取本次提交涉及的所有题目
-        const questionIds = answers.map(item => item.question_id);
+        const questionIds = [...submittedAnswers.keys()];
 
         const placeholders = questionIds.map(() => "?").join(",");
+
+        // 开启事务
+        await connection.beginTransaction();
 
         const [questions] = await connection.query(
             `
@@ -902,33 +999,29 @@ app.post("/api/submit-exam", requireLogin, async (req, res) => {
             questionIds
         );
 
-        // 创建正确答案映射
-        const answerMap = {};
+        if (!questions.length) {
+            await connection.rollback();
+            return res.status(400).json({
+                success: false,
+                message: "提交的题目不存在，请刷新后重新作答"
+            });
+        }
 
-        questions.forEach(question => {
-            answerMap[question.id] = question.answer;
-        });
+        // 创建正确答案映射
+        const answerMap = new Map(questions.map(question => [Number(question.id), question.answer]));
 
         // 开始判分
         let correctCount = 0;
 
         const resultDetails = [];
 
-        answers.forEach(item => {
-            const questionId = Number(item.question_id);
-
-            // 用户答案统一转成大写
-            const rawAnswer = item.answer ?? item.user_answer;
-            const userAnswer = rawAnswer
-                ? String(rawAnswer).toUpperCase()
-                : null;
-
-            const correctAnswer = answerMap[questionId];
-
+        for (const questionId of questionIds) {
+            if (!answerMap.has(questionId)) continue;
+            const userAnswer = submittedAnswers.get(questionId);
+            const correctAnswer = answerMap.get(questionId);
             const isCorrect =
                 userAnswer !== null &&
-                correctAnswer &&
-                userAnswer === String(correctAnswer).toUpperCase();
+                String(userAnswer) === String(correctAnswer).toUpperCase();
 
             if (isCorrect) {
                 correctCount++;
@@ -940,10 +1033,10 @@ app.post("/api/submit-exam", requireLogin, async (req, res) => {
                 correct_answer: correctAnswer,
                 is_correct: isCorrect
             });
-        });
+        }
 
-        // 总题数
-        const totalQuestions = answers.length;
+        // 总题数为本次实际参与判分的题目数量
+        const totalQuestions = resultDetails.length;
 
         // 每题 100 / 总题数
         const score = Math.round(
@@ -972,8 +1065,10 @@ app.post("/api/submit-exam", requireLogin, async (req, res) => {
 
         const examId = examResult.insertId;
 
-        // 保存每一道题的答题记录
-        for (const item of resultDetails) {
+        // 保存每一道题的答题记录（分批写入，避免逐条往返数据库）
+        const writeChunkSize = 200;
+        for (let start = 0; start < resultDetails.length; start += writeChunkSize) {
+            const chunk = resultDetails.slice(start, start + writeChunkSize);
             await connection.query(
                 `
                 INSERT INTO answer_records
@@ -984,33 +1079,44 @@ app.post("/api/submit-exam", requireLogin, async (req, res) => {
                     correct_answer,
                     is_correct
                 )
-                VALUES (?, ?, ?, ?, ?)
+                VALUES ${chunk.map(() => "(?, ?, ?, ?, ?)").join(", ")}
                 `,
-                [
-                    examId,
-                    item.question_id,
-                    item.user_answer,
-                    item.correct_answer,
-                    item.is_correct
-                ]
+                chunk.flatMap(item => [examId, item.question_id, item.user_answer, item.correct_answer, item.is_correct])
             );
-            if (req.body.mode === "exam") {
-                if (item.is_correct) {
-                    await connection.query("UPDATE user_question_progress SET attempt_count = attempt_count + 1, correct_count = correct_count + 1, last_attempt_at = NOW(), updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND question_id = ?", [req.session.user.id, item.question_id]);
-                } else {
-                    await connection.query(
-                        `INSERT INTO user_question_progress (user_id, question_id, mastered, attempt_count, correct_count, last_attempt_at, next_review_at, review_count)
-                         VALUES (?, ?, 0, 1, 0, NOW(), NOW(), 0)
-                         ON DUPLICATE KEY UPDATE attempt_count = attempt_count + 1, last_attempt_at = NOW(), mastered = 0, next_review_at = NOW(), review_count = 0, updated_at = CURRENT_TIMESTAMP`,
-                        [req.session.user.id, item.question_id]
-                    );
-                }
-            } else if (!item.is_correct) {
+        }
+
+        const examMode = req.body.mode === "exam";
+        const correctIds = resultDetails.filter(item => item.is_correct).map(item => item.question_id);
+        const wrongIds = resultDetails.filter(item => !item.is_correct).map(item => item.question_id);
+
+        for (let start = 0; start < correctIds.length; start += writeChunkSize) {
+            const chunk = correctIds.slice(start, start + writeChunkSize);
+            await connection.query(
+                `UPDATE user_question_progress
+                 SET attempt_count = attempt_count + 1, correct_count = correct_count + 1,
+                     last_attempt_at = NOW(), updated_at = CURRENT_TIMESTAMP
+                 WHERE user_id = ? AND question_id IN (${chunk.map(() => "?").join(", ")})`,
+                [req.session.user.id, ...chunk]
+            );
+        }
+
+        for (let start = 0; start < wrongIds.length; start += writeChunkSize) {
+            const chunk = wrongIds.slice(start, start + writeChunkSize);
+            const values = chunk.map(() => "(?, ?, 0, 1, 0, NOW(), NOW(), 0)").join(", ");
+            const progressParams = chunk.flatMap(questionId => [req.session.user.id, questionId]);
+            if (examMode) {
                 await connection.query(
                     `INSERT INTO user_question_progress (user_id, question_id, mastered, attempt_count, correct_count, last_attempt_at, next_review_at, review_count)
-                     VALUES (?, ?, 0, 1, 0, NOW(), NOW(), 0)
+                     VALUES ${values}
+                     ON DUPLICATE KEY UPDATE attempt_count = attempt_count + 1, last_attempt_at = NOW(), mastered = 0, next_review_at = NOW(), review_count = 0, updated_at = CURRENT_TIMESTAMP`,
+                    progressParams
+                );
+            } else {
+                await connection.query(
+                    `INSERT INTO user_question_progress (user_id, question_id, mastered, attempt_count, correct_count, last_attempt_at, next_review_at, review_count)
+                     VALUES ${values}
                      ON DUPLICATE KEY UPDATE attempt_count = GREATEST(attempt_count, 1), mastered = 0, last_attempt_at = NOW(), next_review_at = NOW(), review_count = 0, updated_at = CURRENT_TIMESTAMP`,
-                    [req.session.user.id, item.question_id]
+                    progressParams
                 );
             }
         }
