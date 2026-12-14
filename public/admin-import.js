@@ -221,6 +221,7 @@
             $("questionImportFile").value = ""; validQuestions = []; previewRows = [];
             $("questionImportPreview").querySelector("tbody").replaceChildren();
             await loadImportSubjects();
+            document.dispatchEvent(new CustomEvent("quiz-bank-updated"));
         } catch (error) { $("questionImportSummary").textContent = error.message; }
         finally { button.disabled = validQuestions.length === 0; }
     });
@@ -241,9 +242,10 @@
         if (!file) return;
         if (file.size > 15 * 1024 * 1024) { status.textContent = "备份文件不能超过 15 MB。"; $("bankRestoreFile").value = ""; return; }
         button.disabled = true; status.textContent = "正在校验并合并题库备份…";
-        try { const backup = JSON.parse(await file.text()); const result = await api("/api/admin/question-bank/restore", { method: "POST", body: JSON.stringify(backup) }); status.textContent = result.message; await loadImportSubjects(); }
+        try { const backup = JSON.parse(await file.text()); const result = await api("/api/admin/question-bank/restore", { method: "POST", body: JSON.stringify(backup) }); status.textContent = result.message; await loadImportSubjects(); document.dispatchEvent(new CustomEvent("quiz-bank-updated")); }
         catch (error) { status.textContent = error instanceof SyntaxError ? "这个文件不是有效的 JSON 备份。" : error.message; }
         finally { button.disabled = false; $("bankRestoreFile").value = ""; }
     });
+    document.addEventListener("quiz-subjects-updated", () => { loadImportSubjects().catch(() => {}); });
     loadImportSubjects().catch(error => { $("questionImportSummary").textContent = error.message; });
 })();

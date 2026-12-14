@@ -1,72 +1,313 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f2f8ff"><title>题库管理</title><script src="/theme-boot.js"></script>
-<link rel="stylesheet" href="/admin.css"><link rel="stylesheet" href="/styles/color-themes.css"><link rel="stylesheet" href="/styles/app-shell.css?v=20261213b">    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=1">
-    <link rel="apple-touch-icon" href="/favicon.png?v=1">
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f2f8ff">
+<title>题库管理</title>
+<script src="/theme-boot.js"></script>
+<link rel="stylesheet" href="/styles/color-themes.css">
+<link rel="stylesheet" href="/styles/app-shell.css?v=20261214">
+<link rel="stylesheet" href="/admin.css?v=20261214">
+<link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=1">
+<link rel="apple-touch-icon" href="/favicon.png?v=1">
 </head>
-<body><main class="shell"><header class="site-header"><a class="site-brand" href="/index.html"><span class="site-brand-mark" aria-hidden="true">答</span><span>在线答题系统</span></a><div class="site-actions"><a class="site-back" href="/index.html">返回首页</a><button id="themeToggle" type="button">切换夜间模式</button></div></header><h1>题库管理</h1><p id="notice" role="status">正在验证管理员权限…</p>
-<div class="layout"><section class="panel"><h2>科目管理</h2><form id="subjectForm" class="inline-form"><input id="subjectName" maxlength="100" placeholder="科目名称" required><input id="subjectDescription" placeholder="简介（可选）"><button>添加科目</button></form><div id="subjectList" class="subject-list"></div></section>
-<section class="panel"><div class="section-head"><h2>题目管理</h2><select id="subjectFilter" aria-label="按科目筛选"></select></div><p class="quiz-settings-intro">想调整每次答题的题数或指定题目？请先在上方筛选一个科目。</p>
-<section id="topicManager" class="quiz-settings" hidden aria-labelledby="topicManagerTitle"><h3 id="topicManagerTitle">科目内容目录</h3><p>目录用于让答题者按章节或知识点选择练习范围。</p><form id="topicForm" class="inline-form"><input id="topicId" type="hidden"><input id="topicName" maxlength="100" placeholder="目录名称，如：计算机基础" required><input id="topicDescription" maxlength="255" placeholder="目录简介（可选）"><input id="topicSortOrder" type="number" value="0" aria-label="排序"><button id="saveTopic">添加目录</button><button id="cancelTopicEdit" class="secondary" type="button" hidden>取消编辑</button></form><div id="topicList" class="subject-list"></div></section>
-<section id="quizSettings" class="quiz-settings" hidden aria-labelledby="quizSettingsTitle"><h3 id="quizSettingsTitle">本题库出题设置</h3><p>请先选择单个科目，再设置该科目的组卷方式。</p><form id="quizSettingsForm" class="quiz-settings-form"><label>出题方式<select id="selectionMode"><option value="random">随机抽取指定数量</option><option value="all">使用该科目全部题目</option><option value="selected">仅使用手动勾选的题目</option></select></label><label id="questionCountField">随机题数<input id="questionCount" type="number" min="1" max="1000" value="10" required></label><p class="manual-selection-help">在下方题目卡片勾选“纳入手动题单”，保存设置后生效。</p><button type="submit">保存出题设置</button></form></section>
-<section class="quiz-settings bank-import-panel" aria-labelledby="importPanelTitle"><h3 id="importPanelTitle">批量导入题目</h3><p>支持 XLSX、CSV、TSV、TXT 和 JSON。先预览格式与答案；重复题目会自动跳过。</p><div class="bank-import-controls"><label>导入到科目<select id="importSubject"></select></label><label>导入到目录<select id="importTopic"><option value="">未分类</option></select></label><label>选择题目文件<input id="questionImportFile" type="file" accept=".xlsx,.csv,.tsv,.txt,.json,application/json,text/csv"></label><button id="previewQuestionImport" type="button" class="secondary">预览文件</button></div><div id="questionImportSummary" role="status" aria-live="polite"></div><div class="import-preview-scroll"><table id="questionImportPreview"><thead><tr><th>行</th><th>状态</th><th>题目</th><th>答案</th></tr></thead><tbody></tbody></table></div><div class="bank-import-actions"><button id="executeQuestionImport" type="button" disabled>导入有效题目</button><button id="downloadQuestionTemplate" type="button" class="secondary">下载 CSV 模板</button></div></section>
-<section class="quiz-settings bank-import-panel" aria-labelledby="bankBackupTitle"><h3 id="bankBackupTitle">题库备份</h3><p>导出题目、科目目录、出题方式和手动题单；恢复时会合并数据，遇到同科目同题干的重复题会跳过。</p><div class="bank-import-actions"><button id="exportQuestionBank" type="button">导出完整题库</button><button id="chooseBankRestore" type="button" class="secondary">从 JSON 备份恢复</button><input id="bankRestoreFile" type="file" accept="application/json,.json" hidden></div><p id="bankBackupStatus" role="status" aria-live="polite"></p></section>
-<form id="questionFilters" class="question-filters"><input id="questionSearch" type="search" placeholder="搜索题目或选项关键词" aria-label="搜索题目或选项"><select id="topicFilter" aria-label="按目录筛选" disabled><option value="">全部目录</option></select><select id="questionStatus" aria-label="题目状态"><option value="active">可用题目</option><option value="archived">已归档</option><option value="all">全部状态</option></select><button type="submit">搜索</button><button id="resetQuestionFilters" type="button" class="secondary">清除筛选</button></form>
-<div class="question-pagination"><button id="previousQuestionPage" type="button" class="secondary">上一页</button><span id="questionPageInfo" aria-live="polite">第 1 页</span><button id="nextQuestionPage" type="button" class="secondary">下一页</button></div>
-<form id="questionForm" class="question-form"><input id="questionId" type="hidden"><label>所属科目<select id="questionSubject" required></select></label><label>所属目录<select id="questionTopic"><option value="">未分类</option></select></label><label class="wide">题目<input id="questionText" required></label><label>选项 A<input id="optionA" required></label><label>选项 B<input id="optionB" required></label><label>选项 C<input id="optionC"></label><label>选项 D<input id="optionD"></label><label>正确答案<select id="answer"><option>A</option><option>B</option><option>C</option><option>D</option></select></label><label class="wide">解析<textarea id="explanation" rows="3"></textarea></label><div class="form-actions wide"><button id="saveQuestion">添加题目</button><button id="cancelEdit" type="button" class="secondary" hidden>取消编辑</button></div></form><section class="bulk-tools" aria-label="批量题目操作"><div class="bulk-selection"><label><input id="selectPageQuestions" type="checkbox" disabled>全选当前页</label><span id="selectedQuestionCount" aria-live="polite">已选 0 道题</span></div><div class="bulk-actions"><label>批量修改科目<select id="bulkSubject"><option value="">选择目标科目</option></select></label><label>批量修改目录<select id="bulkTopic"><option value="">设为未分类</option></select></label><button id="bulkUpdateQuestions" type="button" disabled>应用修改</button><button id="bulkArchiveQuestions" type="button" class="danger" disabled>批量删除</button><button id="bulkRestoreQuestions" type="button" class="secondary" disabled hidden>批量恢复</button></div></section>
-<div id="questionList" class="question-list"></div>
-<div class="question-pagination"><button id="previousQuestionPageBottom" type="button" class="secondary">上一页</button><span id="questionPageInfoBottom" aria-live="polite">第 1 页</span><button id="nextQuestionPageBottom" type="button" class="secondary">下一页</button></div></section><section class="panel sound-admin-panel"><h2>连击音效库</h2><p class="muted">上传音效并设置名称，用户可以在个人设置中试听和选择。</p><form id="comboSoundForm" class="sound-upload-form"><label>音效名称<input id="comboSoundName" maxlength="80" required></label><label>本地音频文件<input id="comboSoundFile" type="file" accept="audio/mpeg,audio/wav,audio/ogg,audio/mp4,audio/aac,audio/webm,.mp3,.wav,.ogg,.m4a,.aac,.webm" required></label><button id="uploadComboSound" type="submit">上传音效</button></form><div id="comboSoundList" class="combo-sound-list" aria-live="polite"></div><div class="combo-rules-section"><h3>连击次数音效规则</h3><p class="muted">管理员统一指定达到某个连击数时播放的音效；未配置的次数沿用用户自己的音效设置。</p><div id="comboSoundRules" class="combo-rules-list"></div><div class="combo-rule-actions"><button id="addComboSoundRule" type="button" class="secondary">添加次数规则</button><button id="saveComboSoundRules" type="button">保存连击规则</button></div></div></section></div></main>
-<script>
-const $=id=>document.getElementById(id), root=document.documentElement;
-function setTheme(theme){root.dataset.theme=theme;$('themeToggle').textContent=theme==='dark'?'切换日间模式':'切换夜间模式';try{localStorage.setItem('quiz-theme',theme)}catch(_){}}
-$('themeToggle').addEventListener('click',()=>setTheme(root.dataset.theme==='dark'?'light':'dark'));
-let comboSoundCatalog=[];
-let subjects=[];
-let topics=[];
-let selectedQuizQuestions=new Set();
-let currentQuestionPage=1;
-let totalQuestionCount=0;
-const QUESTIONS_PER_PAGE=25;
-let selectedQuestionIds=new Set();
-async function api(url,options={}){const response=await fetch(url,{...options,headers:{'Content-Type':'application/json',...(options.headers||{})}});const text=await response.text();let payload;try{payload=JSON.parse(text)}catch(_){if(response.status===404)throw new Error(`后端接口不存在（HTTP 404）：${url}。请部署最新版 server.js 并重启 Node 服务。`);throw new Error(`服务器返回了非 JSON 内容（HTTP ${response.status}），请检查 Node 服务和 Nginx 日志。`)}if(!response.ok||!payload.success)throw new Error(payload.message||`请求失败（HTTP ${response.status}）`);return payload}
-function announce(message){$('notice').textContent=message}
-function clearQuestionForm(){ $('questionForm').reset();$('questionId').value='';$('saveQuestion').textContent='添加题目';$('cancelEdit').hidden=true;loadQuestionTopics($('questionSubject').value); }
-function renderSubjects(data){subjects=data;const selector=$('subjectFilter'),formSelector=$('questionSubject');const old=selector.value;selector.replaceChildren();formSelector.replaceChildren();const all=document.createElement('option');all.value='';all.textContent='全部科目';selector.appendChild(all);data.forEach(subject=>{for(const select of [selector,formSelector]){const option=document.createElement('option');option.value=subject.id;option.textContent=subject.name;select.appendChild(option)}});if(data.some(subject=>String(subject.id)===old))selector.value=old;const bulk=$('bulkSubject');bulk.replaceChildren();const bulkPlaceholder=document.createElement('option');bulkPlaceholder.value='';bulkPlaceholder.textContent='选择目标科目';bulk.appendChild(bulkPlaceholder);data.forEach(subject=>{const option=document.createElement('option');option.value=subject.id;option.textContent=subject.name;bulk.appendChild(option)});const list=$('subjectList');list.replaceChildren();data.forEach(subject=>{const row=document.createElement('div');row.className='subject-row';const info=document.createElement('span');info.textContent=`${subject.name} · ${subject.question_count} 道题${subject.description?' · '+subject.description:''}`;const edit=document.createElement('button');edit.type='button';edit.textContent='编辑';edit.onclick=async()=>{const name=prompt('修改科目名称',subject.name);if(name===null)return;const description=prompt('修改科目简介',subject.description||'');if(description===null)return;try{await api(`/api/admin/subjects/${subject.id}`,{method:'PUT',body:JSON.stringify({name,description})});await loadSubjects();announce('科目已更新')}catch(error){announce(error.message)}};const remove=document.createElement('button');remove.type='button';remove.className='danger';remove.textContent='删除';remove.onclick=async()=>{if(!confirm(`删除科目“${subject.name}”？含有题目的科目不能删除。`))return;try{await api(`/api/admin/subjects/${subject.id}`,{method:'DELETE'});await loadSubjects();await loadQuestions();announce('科目已删除')}catch(error){announce(error.message)}};row.append(info,edit,remove);list.appendChild(row)});}
-async function loadSubjects(){const payload=await api('/api/admin/subjects');renderSubjects(payload.data)}
-function renderQuestions(data){const list=$('questionList');list.replaceChildren();const selectPage=$('selectPageQuestions');selectPage.checked=false;selectPage.indeterminate=false;if(!data.length){list.textContent=totalQuestionCount?'当前页没有题目。':'没有符合筛选条件的题目。';updateBulkControls();return}const subjectGroups=new Map();data.forEach(item=>{const subjectKey=String(item.subject_id);if(!subjectGroups.has(subjectKey)){const subject=subjects.find(s=>Number(s.id)===Number(item.subject_id));subjectGroups.set(subjectKey,{id:item.subject_id,name:subject?.name||'未知科目',questions:[],directories:new Map()})}const subjectGroup=subjectGroups.get(subjectKey);subjectGroup.questions.push(item);const directoryKey=item.topic_id===null||item.topic_id===undefined?'uncategorized':String(item.topic_id);if(!subjectGroup.directories.has(directoryKey))subjectGroup.directories.set(directoryKey,{name:item.topic_name||'未分类',questions:[]});subjectGroup.directories.get(directoryKey).questions.push(item)});const buildQuestionCard=item=>{const card=document.createElement('article');card.className='question-card';const row=document.createElement('div');row.className='question-card-row';const selectLabel=document.createElement('label');selectLabel.className='bulk-question-select';const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.className='question-select';checkbox.dataset.questionId=item.id;checkbox.checked=selectedQuestionIds.has(Number(item.id));checkbox.addEventListener('change',()=>{if(checkbox.checked)selectedQuestionIds.add(Number(item.id));else selectedQuestionIds.delete(Number(item.id));updateBulkControls()});selectLabel.append(checkbox,document.createTextNode('选择'));const info=document.createElement('div');info.className='question-card-info';const title=document.createElement('h3');title.textContent='#'+item.id+' '+item.question;const meta=document.createElement('p');meta.textContent='正确答案：'+item.answer+(item.topic_name?' · '+item.topic_name:' · 未分类');info.append(title,meta);if(!Number(item.is_active)){const badge=document.createElement('span');badge.className='archived-badge';badge.textContent='已归档';info.appendChild(badge)}if(Number(item.is_active)&&$('subjectFilter').value){const pick=document.createElement('label');pick.className='quiz-question-pick';const quizCheckbox=document.createElement('input');quizCheckbox.type='checkbox';quizCheckbox.checked=selectedQuizQuestions.has(Number(item.id));quizCheckbox.addEventListener('change',()=>{if(quizCheckbox.checked)selectedQuizQuestions.add(Number(item.id));else selectedQuizQuestions.delete(Number(item.id));announce('手动题单已调整，请保存出题设置使其生效。')});pick.append(quizCheckbox,document.createTextNode('纳入手动题单'));info.appendChild(pick)}const edit=document.createElement('button');edit.type='button';edit.textContent='编辑';edit.onclick=async()=>{$('questionId').value=item.id;$('questionSubject').value=item.subject_id;await loadQuestionTopics(item.subject_id);$('questionTopic').value=item.topic_id||'';$('questionText').value=item.question;$('optionA').value=item.option_a;$('optionB').value=item.option_b;$('optionC').value=item.option_c;$('optionD').value=item.option_d;$('answer').value=item.answer;$('explanation').value=item.explanation||'';$('saveQuestion').textContent='保存修改';$('cancelEdit').hidden=false;$('questionForm').scrollIntoView({behavior:'smooth',block:'center'})};const action=document.createElement('button');action.type='button';if(Number(item.is_active)){action.className='danger';action.textContent='删除';action.onclick=async()=>{if(!confirm('将这道题从可练习题库中移除？题目原文和已有考试记录会保留，可在“已归档”中恢复。'))return;try{await api('/api/admin/questions/'+item.id,{method:'DELETE'});selectedQuestionIds.delete(Number(item.id));await loadQuestions();announce('题目已移除，历史考试记录保持不变')}catch(error){announce(error.message)}}}else{action.className='secondary';action.textContent='恢复';action.onclick=async()=>{try{await api('/api/admin/questions/'+item.id+'/restore',{method:'POST'});selectedQuestionIds.delete(Number(item.id));await loadQuestions();announce('题目已恢复到可用题库')}catch(error){announce(error.message)}}}const actions=document.createElement('div');actions.className='actions';actions.append(edit,action);row.append(selectLabel,info,actions);card.appendChild(row);return card};const subjectFiltered=Boolean($('subjectFilter').value);subjectGroups.forEach(group=>{const subjectContainer=subjectFiltered?document.createElement('section'):document.createElement('details');subjectContainer.className='subject-question-group';if(subjectFiltered){const heading=document.createElement('h3');heading.className='subject-question-heading';heading.textContent=group.name;subjectContainer.appendChild(heading)}else{const summary=document.createElement('summary');summary.textContent=group.name+' · 当前页 '+group.questions.length+' 道题';subjectContainer.appendChild(summary)}group.directories.forEach(directory=>{const directoryGroup=document.createElement('details');directoryGroup.className='question-directory-group';const summary=document.createElement('summary');summary.textContent=directory.name+' · 当前页 '+directory.questions.length+' 道题';const directoryQuestions=document.createElement('div');directoryQuestions.className='question-directory-questions';directory.questions.forEach(item=>directoryQuestions.appendChild(buildQuestionCard(item)));directoryGroup.append(summary,directoryQuestions);subjectContainer.appendChild(directoryGroup)});list.appendChild(subjectContainer)});updateBulkControls()}
-function updateBulkControls(){const count=selectedQuestionIds.size;$('selectedQuestionCount').textContent='已选 '+count+' 道题（可跨页）';$('bulkUpdateQuestions').disabled=count===0;$('bulkArchiveQuestions').disabled=count===0;$('bulkRestoreQuestions').disabled=count===0;$('bulkArchiveQuestions').hidden=$('questionStatus').value==='archived';$('bulkRestoreQuestions').hidden=$('questionStatus').value==='active';const checkboxes=[...document.querySelectorAll('.question-select')],all=checkboxes.length>0&&checkboxes.every(box=>box.checked),some=checkboxes.some(box=>box.checked);$('selectPageQuestions').checked=all;$('selectPageQuestions').indeterminate=some&&!all;$('selectPageQuestions').disabled=checkboxes.length===0}
-function updateQuestionPager(){const pages=Math.max(1,Math.ceil(totalQuestionCount/QUESTIONS_PER_PAGE));const label='第 '+currentQuestionPage+' / '+pages+' 页 · 共 '+totalQuestionCount+' 道题';['questionPageInfo','questionPageInfoBottom'].forEach(id=>$(id).textContent=label);['previousQuestionPage','previousQuestionPageBottom'].forEach(id=>$(id).disabled=currentQuestionPage<=1);['nextQuestionPage','nextQuestionPageBottom'].forEach(id=>$(id).disabled=currentQuestionPage>=pages)}
-async function loadQuestions(){const params=new URLSearchParams();const subjectId=$('subjectFilter').value,topicId=$('topicFilter').value,search=$('questionSearch').value.trim();if(subjectId)params.set('subject_id',subjectId);if(topicId)params.set('topic_id',topicId);if(search)params.set('search',search);params.set('status',$('questionStatus').value);params.set('limit',String(QUESTIONS_PER_PAGE));params.set('offset',String((currentQuestionPage-1)*QUESTIONS_PER_PAGE));const payload=await api('/api/admin/questions?'+params.toString());totalQuestionCount=payload.total||0;const lastPage=Math.max(1,Math.ceil(totalQuestionCount/QUESTIONS_PER_PAGE));if(currentQuestionPage>lastPage){currentQuestionPage=lastPage;return loadQuestions()}renderQuestions(payload.data);updateQuestionPager()}
-function clearTopicForm(){$('topicForm').reset();$('topicId').value='';$('topicSortOrder').value='0';$('saveTopic').textContent='添加目录';$('cancelTopicEdit').hidden=true}
-async function loadTopics(subjectId){const panel=$('topicManager'),filter=$('topicFilter'),oldFilter=filter.value;if(!subjectId){panel.hidden=true;topics=[];$('topicList').replaceChildren();filter.replaceChildren();const all=document.createElement('option');all.value='';all.textContent='全部目录';filter.appendChild(all);filter.disabled=true;await loadQuestionTopics($('questionSubject').value);return}const payload=await api('/api/admin/topics?subject_id='+encodeURIComponent(subjectId));topics=payload.data;panel.hidden=false;filter.replaceChildren();const all=document.createElement('option');all.value='';all.textContent='全部目录';filter.appendChild(all);topics.forEach(topic=>{const option=document.createElement('option');option.value=topic.id;option.textContent=topic.name;filter.appendChild(option)});filter.disabled=false;if([...filter.options].some(option=>option.value===oldFilter))filter.value=oldFilter;const list=$('topicList');list.replaceChildren();if(!topics.length)list.textContent='该科目还没有目录。添加目录后，可在编辑题目时为题目归类。';topics.forEach(topic=>{const row=document.createElement('div');row.className='subject-row';const info=document.createElement('span');info.textContent=topic.name+' · '+topic.question_count+' 道题'+(topic.description?' · '+topic.description:'');const edit=document.createElement('button');edit.type='button';edit.textContent='编辑';edit.onclick=()=>{$('topicId').value=topic.id;$('topicName').value=topic.name;$('topicDescription').value=topic.description||'';$('topicSortOrder').value=topic.sort_order||0;$('saveTopic').textContent='保存目录';$('cancelTopicEdit').hidden=false;$('topicForm').scrollIntoView({behavior:'smooth',block:'center'})};const remove=document.createElement('button');remove.type='button';remove.className='danger';remove.textContent='删除目录';remove.onclick=async()=>{if(!confirm('删除目录“'+topic.name+'”？其中题目会保留并变为未分类。'))return;try{await api('/api/admin/topics/'+topic.id,{method:'DELETE'});await loadTopics(subjectId);await loadQuestions();announce('目录已删除，原题目仍保留')}catch(error){announce(error.message)}};row.append(info,edit,remove);list.appendChild(row)});await loadQuestionTopics($('questionSubject').value||subjectId)}
-async function loadQuestionTopics(subjectId){const select=$('questionTopic'),old=select.value;select.replaceChildren();const uncategorized=document.createElement('option');uncategorized.value='';uncategorized.textContent='未分类';select.appendChild(uncategorized);if(!subjectId)return;try{const payload=await api(`/api/admin/topics?subject_id=${encodeURIComponent(subjectId)}`);payload.data.forEach(topic=>{const option=document.createElement('option');option.value=topic.id;option.textContent=topic.name;select.appendChild(option)});if([...select.options].some(option=>option.value===old))select.value=old}catch(error){announce(error.message)}}
-async function loadQuizSettings(){const subjectId=$('subjectFilter').value;const panel=$('quizSettings');if(!subjectId){panel.hidden=true;selectedQuizQuestions.clear();return}const payload=await api(`/api/admin/subjects/${encodeURIComponent(subjectId)}/quiz-settings`);panel.hidden=false;$('selectionMode').value=payload.data.selection_mode;$('questionCount').value=payload.data.question_count;selectedQuizQuestions=new Set(payload.data.question_ids.map(Number));$('questionCountField').hidden=payload.data.selection_mode!=='random'}
-// Rule #8: load protected sound data only after verifying administrator access.
-async function init(){try{const me=await fetch('/api/me');if(!me.ok){location.href='/index.html';return}const user=await me.json();if(user.user?.role!=='admin'){announce('当前账号没有管理员权限。');return}await loadSubjects();await Promise.all([loadQuestionTopics($('questionSubject').value),loadQuestions(),loadComboSounds()]);announce('可在此创建和维护科目、内容目录与题目。')}catch(error){announce(`${error.message}。请确认已依次执行 migrations/004_topics.sql 和 migrations/005_question_archive.sql。`)}}
-$('subjectForm').addEventListener('submit',async event=>{event.preventDefault();try{await api('/api/admin/subjects',{method:'POST',body:JSON.stringify({name:$('subjectName').value,description:$('subjectDescription').value})});$('subjectForm').reset();await loadSubjects();announce('科目已添加')}catch(error){announce(error.message)}});
-$('subjectFilter').addEventListener('change',async()=>{selectedQuestionIds.clear();currentQuestionPage=1;try{if($('subjectFilter').value)$('questionSubject').value=$('subjectFilter').value;await loadQuizSettings();await loadTopics($('subjectFilter').value);await loadQuestions()}catch(error){announce(error.message)}});
-$('questionFilters').addEventListener('submit',async event=>{event.preventDefault();selectedQuestionIds.clear();currentQuestionPage=1;try{await loadQuestions()}catch(error){announce(error.message)}});
-$('questionStatus').addEventListener('change',async()=>{selectedQuestionIds.clear();currentQuestionPage=1;try{await loadQuestions()}catch(error){announce(error.message)}});
-$('topicFilter').addEventListener('change',async()=>{selectedQuestionIds.clear();currentQuestionPage=1;try{await loadQuestions()}catch(error){announce(error.message)}});
-$('resetQuestionFilters').addEventListener('click',async()=>{selectedQuestionIds.clear();$('questionSearch').value='';$('topicFilter').value='';$('questionStatus').value='active';currentQuestionPage=1;try{await loadQuestions()}catch(error){announce(error.message)}});
-function turnQuestionPage(delta){currentQuestionPage=Math.max(1,currentQuestionPage+delta);loadQuestions().catch(error=>announce(error.message))}
-['previousQuestionPage','previousQuestionPageBottom'].forEach(id=>$(id).addEventListener('click',()=>turnQuestionPage(-1)));
-['nextQuestionPage','nextQuestionPageBottom'].forEach(id=>$(id).addEventListener('click',()=>turnQuestionPage(1)));
-$('selectPageQuestions').addEventListener('change',()=>{document.querySelectorAll('.question-select').forEach(box=>{box.checked=$('selectPageQuestions').checked;const id=Number(box.dataset.questionId);if(box.checked)selectedQuestionIds.add(id);else selectedQuestionIds.delete(id)});updateBulkControls()});
-$('bulkSubject').addEventListener('change',async()=>{const select=$('bulkTopic');select.replaceChildren();const none=document.createElement('option');none.value='';none.textContent='设为未分类';select.appendChild(none);if(!$('bulkSubject').value)return;try{const payload=await api('/api/admin/topics?subject_id='+encodeURIComponent($('bulkSubject').value));payload.data.forEach(topic=>{const option=document.createElement('option');option.value=topic.id;option.textContent=topic.name;select.appendChild(option)})}catch(error){announce(error.message)}});
-$('bulkUpdateQuestions').addEventListener('click',async()=>{const ids=[...selectedQuestionIds];if(!ids.length)return;if(!$('bulkSubject').value){announce('请选择要批量调整到的科目。');return}try{const result=await api('/api/admin/questions/bulk-update',{method:'POST',body:JSON.stringify({question_ids:ids,subject_id:$('bulkSubject').value,topic_id:$('bulkTopic').value||null})});selectedQuestionIds.clear();currentQuestionPage=1;await loadQuestions();await loadTopics($('subjectFilter').value);announce('已批量修改 '+(result.affected||ids.length)+' 道题的科目和目录')}catch(error){announce(error.message)}});
-$('bulkArchiveQuestions').addEventListener('click',async()=>{const ids=[...selectedQuestionIds];if(!ids.length)return;if(!confirm('将选中的 '+ids.length+' 道题从可练习题库中移除？题目内容和历史考试记录会保留。'))return;try{const result=await api('/api/admin/questions/bulk-archive',{method:'POST',body:JSON.stringify({question_ids:ids})});selectedQuestionIds.clear();currentQuestionPage=1;await loadQuestions();await loadTopics($('subjectFilter').value);announce('已批量移除 '+(result.affected||0)+' 道题，历史记录保持不变')}catch(error){announce(error.message)}});
-$('bulkRestoreQuestions').addEventListener('click',async()=>{const ids=[...selectedQuestionIds];if(!ids.length)return;try{const result=await api('/api/admin/questions/bulk-restore',{method:'POST',body:JSON.stringify({question_ids:ids})});selectedQuestionIds.clear();currentQuestionPage=1;await loadQuestions();await loadTopics($('subjectFilter').value);announce('已恢复 '+(result.affected||ids.length)+' 道题')}catch(error){announce(error.message)}});
-$('questionSubject').addEventListener('change',()=>{$('questionTopic').value='';loadQuestionTopics($('questionSubject').value)});
-$('topicForm').addEventListener('submit',async event=>{event.preventDefault();const subjectId=$('subjectFilter').value;if(!subjectId){announce('请先筛选一个科目，再维护该科目的目录。');return}const id=$('topicId').value;const body={subject_id:subjectId,name:$('topicName').value,description:$('topicDescription').value,sort_order:Number($('topicSortOrder').value||0)};try{await api(id?`/api/admin/topics/${id}`:'/api/admin/topics',{method:id?'PUT':'POST',body:JSON.stringify(body)});clearTopicForm();await loadTopics(subjectId);await loadQuestions();announce(id?'目录已更新':'目录已添加')}catch(error){announce(error.message)}});
-$('cancelTopicEdit').addEventListener('click',clearTopicForm);
-$('selectionMode').addEventListener('change',()=>{$('questionCountField').hidden=$('selectionMode').value!=='random'});
-$('quizSettingsForm').addEventListener('submit',async event=>{event.preventDefault();const subjectId=$('subjectFilter').value;if(!subjectId){announce('请先选择一个科目。');return}const body={selection_mode:$('selectionMode').value,question_count:Number($('questionCount').value),question_ids:[...selectedQuizQuestions]};try{await api(`/api/admin/subjects/${encodeURIComponent(subjectId)}/quiz-settings`,{method:'PUT',body:JSON.stringify(body)});await loadQuizSettings();await loadQuestions();announce('出题设置已保存')}catch(error){announce(error.message)}});
-$('questionForm').addEventListener('submit',async event=>{event.preventDefault();const id=$('questionId').value;const body={subject_id:$('questionSubject').value,topic_id:$('questionTopic').value||null,question:$('questionText').value,option_a:$('optionA').value,option_b:$('optionB').value,option_c:$('optionC').value,option_d:$('optionD').value,answer:$('answer').value,explanation:$('explanation').value};try{await api(id?`/api/admin/questions/${id}`:'/api/admin/questions',{method:id?'PUT':'POST',body:JSON.stringify(body)});clearQuestionForm();await loadSubjects();await loadTopics($('subjectFilter').value);await loadQuestions();announce(id?'题目已更新':'题目已添加')}catch(error){announce(error.message)}});
-async function loadComboSoundRules(){try{const payload=await api("/api/admin/combo-sound-rules");const host=$("comboSoundRules");host.replaceChildren();for(const rule of payload.data)addComboSoundRuleRow(rule.combo_count,rule.sound_id)}catch(error){$("comboSoundRules").textContent=error.message}}
-function addComboSoundRuleRow(comboCount=2,soundId=""){const host=$("comboSoundRules");const row=document.createElement("div");row.className="combo-rule-row";const count=document.createElement("input");count.type="number";count.min="2";count.max="1000";count.step="1";count.value=comboCount;count.setAttribute("aria-label","连击次数");const countLabel=document.createElement("label");countLabel.append("连击到",count,"次播放");const sound=document.createElement("select");sound.setAttribute("aria-label","选择连击音效");const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="选择音效";sound.appendChild(placeholder);for(const item of comboSoundCatalog){const option=document.createElement("option");option.value=String(item.id);option.textContent=item.name;sound.appendChild(option)}sound.value=String(soundId||"");const preview=document.createElement("button");preview.type="button";preview.className="secondary";preview.textContent="试听";preview.addEventListener("click",()=>{const item=comboSoundCatalog.find(entry=>Number(entry.id)===Number(sound.value));if(!item){announce("请先选择一个音效。");return}new Audio(item.url).play().catch(()=>announce("浏览器无法播放这个音频文件。"))});const remove=document.createElement("button");remove.type="button";remove.className="danger";remove.textContent="移除";remove.addEventListener("click",()=>row.remove());row.append(countLabel,sound,preview,remove);host.appendChild(row)}
-$("addComboSoundRule").addEventListener("click",()=>{let next=2;const used=new Set([...document.querySelectorAll(".combo-rule-row input[type=number]")].map(input=>Number(input.value)));while(used.has(next)&&next<1000)next++;addComboSoundRuleRow(next)});
-$("saveComboSoundRules").addEventListener("click",async()=>{const button=$("saveComboSoundRules");button.disabled=true;const rules=[...document.querySelectorAll(".combo-rule-row")].map(row=>({combo_count:Number(row.querySelector("input[type=number]").value),sound_id:Number(row.querySelector("select").value)}));try{await api("/api/admin/combo-sound-rules",{method:"PUT",body:JSON.stringify({rules})});await loadComboSoundRules();announce("连击次数音效规则已保存")}catch(error){announce(error.message)}finally{button.disabled=false}});
-async function loadComboSounds(){try{const payload=await api("/api/admin/combo-sounds");comboSoundCatalog=payload.data;const host=$("comboSoundList");host.replaceChildren();if(!payload.data.length){host.textContent="还没有上传音效。";await loadComboSoundRules();return}for(const sound of payload.data){const row=document.createElement("div");row.className="combo-sound-row";const name=document.createElement("input");name.type="text";name.maxLength=80;name.value=sound.name;name.setAttribute("aria-label","音效名称");const rename=document.createElement("button");rename.type="button";rename.className="secondary";rename.textContent="保存名称";rename.addEventListener("click",async()=>{try{await api("/api/admin/combo-sounds/"+sound.id,{method:"PUT",body:JSON.stringify({name:name.value.trim()})});await loadComboSounds();announce("音效名称已更新")}catch(error){announce(error.message)}});const preview=document.createElement("button");preview.type="button";preview.className="secondary";preview.textContent="试听";preview.addEventListener("click",()=>{const audio=new Audio(sound.url);audio.play().catch(()=>announce("浏览器无法播放这个音频文件。"))});const remove=document.createElement("button");remove.type="button";remove.className="danger";remove.textContent="删除";remove.addEventListener("click",async()=>{if(!confirm("删除“"+sound.name+"”？"))return;try{await api("/api/admin/combo-sounds/"+sound.id,{method:"DELETE"});await loadComboSounds();announce("音效已删除")}catch(error){announce(error.message)}});row.append(name,rename,preview,remove);host.appendChild(row)}await loadComboSoundRules()}catch(error){$("comboSoundList").textContent=error.message}}
-$("comboSoundForm").addEventListener("submit",async event=>{event.preventDefault();const form=event.currentTarget;const file=$("comboSoundFile").files[0];if(!file)return;if(file.size>10*1024*1024){announce("音频文件不能超过 10 MB。");return}const button=$("uploadComboSound");button.disabled=true;try{const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error("读取音频文件失败"));reader.readAsDataURL(file)});await api("/api/admin/combo-sounds",{method:"POST",body:JSON.stringify({name:$("comboSoundName").value.trim(),file_name:file.name,data_url:dataUrl})});form.reset();await loadComboSounds();announce("连击音效已上传")}catch(error){announce(error.message)}finally{button.disabled=false}});
-$('cancelEdit').addEventListener('click',clearQuestionForm);init();
-</script><script src="/admin-import.js" defer></script></body></html>
+<body>
+<header class="admin-topbar">
+    <a class="site-brand" href="/index.html"><span class="site-brand-mark" aria-hidden="true">答</span><span>在线答题系统</span></a>
+    <div class="admin-topbar-actions">
+        <a class="admin-toplink" href="/admin-scores.html">学生成绩</a>
+        <a class="admin-toplink" href="/index.html">返回首页</a>
+        <button id="themeToggle" class="admin-toplink" type="button">切换夜间模式</button>
+    </div>
+</header>
+
+<div class="admin-shell">
+    <aside class="admin-side">
+        <div class="admin-side-head">
+            <p class="eyebrow">ADMIN</p>
+            <h1>题库管理</h1>
+            <p id="notice" class="admin-notice" role="status">正在验证管理员权限…</p>
+        </div>
+        <nav class="admin-nav" aria-label="题库管理视图">
+            <button type="button" class="admin-nav-item is-active" data-view="questions" role="tab" aria-selected="true" aria-controls="view-questions"><span class="nav-icon" aria-hidden="true">▤</span><span>题目管理</span><em id="navQuestionCount"></em></button>
+            <button type="button" class="admin-nav-item" data-view="structure" role="tab" aria-selected="false" aria-controls="view-structure"><span class="nav-icon" aria-hidden="true">◫</span><span>科目与目录</span></button>
+            <button type="button" class="admin-nav-item" data-view="settings" role="tab" aria-selected="false" aria-controls="view-settings"><span class="nav-icon" aria-hidden="true">⚙</span><span>组卷设置</span></button>
+            <button type="button" class="admin-nav-item" data-view="import" role="tab" aria-selected="false" aria-controls="view-import"><span class="nav-icon" aria-hidden="true">⇪</span><span>导入题库</span></button>
+            <button type="button" class="admin-nav-item" data-view="backup" role="tab" aria-selected="false" aria-controls="view-backup"><span class="nav-icon" aria-hidden="true">⤓</span><span>备份与恢复</span></button>
+            <button type="button" class="admin-nav-item" data-view="sounds" role="tab" aria-selected="false" aria-controls="view-sounds"><span class="nav-icon" aria-hidden="true">♪</span><span>连击音效</span></button>
+        </nav>
+        <p class="admin-side-tip">推荐步骤：先到「科目与目录」建好结构，再到「导入题库」批量导入题目，最后在「组卷设置」决定每次抽题方式。</p>
+    </aside>
+
+    <main class="admin-main">
+        <!-- ===== 题目管理 ===== -->
+        <section class="admin-view" id="view-questions" data-view="questions" role="tabpanel">
+            <div class="view-head">
+                <div>
+                    <p class="eyebrow">QUESTIONS</p>
+                    <h2>题目管理</h2>
+                    <p class="view-desc">按科目、目录和状态筛选题目；勾选后可批量移动或归档。</p>
+                </div>
+                <button type="button" id="openQuestionDialog" class="admin-primary">＋ 新增题目</button>
+            </div>
+            <form id="questionFilters" class="filter-bar" role="search">
+                <label class="filter-field"><span>科目</span><select id="subjectFilter" aria-label="按科目筛选"></select></label>
+                <label class="filter-field"><span>目录</span><select id="topicFilter" aria-label="按目录筛选" disabled><option value="">全部目录</option></select></label>
+                <label class="filter-field"><span>状态</span><select id="questionStatus" aria-label="题目状态"><option value="active">可用题目</option><option value="archived">已归档</option><option value="all">全部状态</option></select></label>
+                <label class="filter-field filter-grow"><span>关键词</span><input id="questionSearch" type="search" placeholder="搜索题干或选项"></label>
+                <div class="filter-actions">
+                    <button type="submit" class="admin-primary">查询</button>
+                    <button type="button" id="resetQuestionFilters" class="admin-secondary">清除</button>
+                </div>
+            </form>
+            <div class="toolbar-row">
+                <p id="questionSummary" class="admin-muted" aria-live="polite">正在加载题目…</p>
+                <div class="pager">
+                    <button type="button" id="previousQuestionPage" class="admin-secondary" disabled>上一页</button>
+                    <span id="questionPageInfo" aria-live="polite">第 1 页</span>
+                    <button type="button" id="nextQuestionPage" class="admin-secondary" disabled>下一页</button>
+                </div>
+            </div>
+            <section class="bulk-bar" aria-label="批量操作">
+                <div class="bulk-select">
+                    <input id="selectPageQuestions" type="checkbox" disabled>
+                    <label for="selectPageQuestions">全选本页</label>
+                </div>
+                <span id="selectedQuestionCount" aria-live="polite" class="admin-muted">已选 0 道题</span>
+                <div class="bulk-fields">
+                    <label>移动到科目<select id="bulkSubject"><option value="">选择目标科目</option></select></label>
+                    <label>目录<select id="bulkTopic"><option value="">未分类</option></select></label>
+                    <button type="button" id="bulkUpdateQuestions" class="admin-secondary" disabled>应用移动</button>
+                    <button type="button" id="bulkArchiveQuestions" class="admin-danger" disabled>批量归档</button>
+                    <button type="button" id="bulkRestoreQuestions" class="admin-secondary" disabled hidden>批量恢复</button>
+                </div>
+            </section>
+            <div id="questionList" class="question-list" aria-live="polite"></div>
+            <div class="pager pager-bottom">
+                <button type="button" id="previousQuestionPageBottom" class="admin-secondary" disabled>上一页</button>
+                <span id="questionPageInfoBottom" aria-live="polite">第 1 页</span>
+                <button type="button" id="nextQuestionPageBottom" class="admin-secondary" disabled>下一页</button>
+            </div>
+        </section>
+
+        <!-- ===== 科目与目录 ===== -->
+        <section class="admin-view" id="view-structure" data-view="structure" role="tabpanel" hidden>
+            <div class="view-head">
+                <div>
+                    <p class="eyebrow">STRUCTURE</p>
+                    <h2>科目与目录</h2>
+                    <p class="view-desc">科目是题库的最外层；目录用于在科目内按章节或知识点归类题目。</p>
+                </div>
+                <button type="button" id="openSubjectDialog" class="admin-primary">＋ 新增科目</button>
+            </div>
+            <div class="structure-grid">
+                <section class="admin-card">
+                    <div class="card-head"><h3>科目</h3><span id="subjectCount" class="admin-muted"></span></div>
+                    <div id="subjectList" class="subject-list" aria-live="polite"></div>
+                </section>
+                <section class="admin-card">
+                    <div class="card-head">
+                        <h3>内容目录</h3>
+                        <label class="card-select">所属科目<select id="manageSubject" aria-label="选择要管理目录的科目"><option value="">请选择科目</option></select></label>
+                    </div>
+                    <form id="topicForm" class="stack-form">
+                        <input id="topicId" type="hidden">
+                        <div class="form-grid">
+                            <label>目录名称<input id="topicName" maxlength="100" placeholder="例如：计算机基础" required></label>
+                            <label>排序<input id="topicSortOrder" type="number" value="0" aria-label="排序，数字越小越靠前"></label>
+                            <label class="wide">简介<input id="topicDescription" maxlength="255" placeholder="可选，一句话描述这个目录"></label>
+                        </div>
+                        <div class="form-actions">
+                            <button type="submit" id="saveTopic" class="admin-primary">添加目录</button>
+                            <button type="button" id="cancelTopicEdit" class="admin-secondary" hidden>取消编辑</button>
+                        </div>
+                    </form>
+                    <div id="topicList" class="subject-list" aria-live="polite"></div>
+                    <p id="topicEmpty" class="empty-state">选择科目后查看和管理它的目录。</p>
+                </section>
+            </div>
+        </section>
+
+        <!-- ===== 组卷设置 ===== -->
+        <section class="admin-view" id="view-settings" data-view="settings" role="tabpanel" hidden>
+            <div class="view-head">
+                <div>
+                    <p class="eyebrow">SETUP</p>
+                    <h2>组卷设置</h2>
+                    <p class="view-desc">决定学生在某个科目开始答题时出多少题、从哪些题里出。</p>
+                </div>
+            </div>
+            <section class="admin-card" aria-label="组卷设置">
+                <label class="field-inline">选择科目<select id="quizSubject" aria-label="选择要设置组卷的科目"><option value="">请选择科目</option></select></label>
+                <form id="quizSettingsForm" class="settings-form" hidden>
+                    <div class="settings-row">
+                        <label>出题方式<select id="selectionMode">
+                            <option value="random">随机抽取指定数量</option>
+                            <option value="all">使用全部可用题目</option>
+                            <option value="selected">使用手动勾选的题目</option>
+                        </select></label>
+                        <label id="questionCountField">随机题数<input id="questionCount" type="number" min="1" max="1000" value="10" required></label>
+                    </div>
+                    <p id="quizModeHelp" class="admin-muted">每次答题从该科目可用题目中随机抽取指定数量。</p>
+                    <div id="manualPicker" class="manual-picker" hidden>
+                        <div class="picker-head">
+                            <h3>手动题单</h3>
+                            <input id="quizPickerSearch" type="search" placeholder="搜索题目" aria-label="搜索手动题单题目">
+                        </div>
+                        <p id="quizPickerCount" class="admin-muted">已选 0 道</p>
+                        <div id="quizPickerList" class="picker-list" aria-live="polite"></div>
+                    </div>
+                    <div class="form-actions"><button type="submit" class="admin-primary">保存组卷设置</button></div>
+                </form>
+                <p id="quizSettingsEmpty" class="empty-state">请选择科目后设置该科目的组卷方式；还没有科目时，请先到「科目与目录」创建。</p>
+            </section>
+        </section>
+
+        <!-- ===== 导入题库 ===== -->
+        <section class="admin-view" id="view-import" data-view="import" role="tabpanel" hidden>
+            <div class="view-head">
+                <div>
+                    <p class="eyebrow">IMPORT</p>
+                    <h2>导入题库</h2>
+                    <p class="view-desc">支持 XLSX、CSV、TSV、TXT、JSON。先选择目标科目和文件，预览确认后再导入；重复题干会自动跳过。</p>
+                </div>
+                <button type="button" id="downloadQuestionTemplate" class="admin-secondary">下载 CSV 模板</button>
+            </div>
+            <section class="admin-card bank-import-panel">
+                <div class="bank-import-controls">
+                    <label>导入到科目<select id="importSubject"></select></label>
+                    <label>导入到目录<select id="importTopic"><option value="">未分类</option></select></label>
+                    <label class="file-field">选择题目文件<input id="questionImportFile" type="file" accept=".xlsx,.csv,.tsv,.txt,.json,application/json,text/csv"></label>
+                    <button id="previewQuestionImport" type="button" class="admin-secondary">预览文件</button>
+                </div>
+                <p id="questionImportSummary" role="status" aria-live="polite" class="admin-muted">选择文件后点击「预览文件」，确认格式无误再导入。</p>
+                <div class="import-preview-scroll">
+                    <table id="questionImportPreview">
+                        <thead><tr><th>行</th><th>状态</th><th>题目</th><th>答案</th></tr></thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+                <div class="bank-import-actions"><button id="executeQuestionImport" type="button" class="admin-primary" disabled>导入有效题目</button></div>
+            </section>
+            <section class="admin-card help-card">
+                <h3>导入格式</h3>
+                <ul class="help-list">
+                    <li>表头可用 <code>question, option_a, option_b, option_c, option_d, answer, explanation</code>，也识别「题目、答案、选项 A」等中文列名。</li>
+                    <li>判断题只填 A、B 两个选项；四选一需要填 A–D 且 C、D 同时存在。</li>
+                    <li>单次最多导入 1000 题，文件不超过 15 MB。</li>
+                    <li>JSON 文件可以是题目数组，或包含 <code>questions</code> 数组；完整题库备份请到「备份与恢复」。</li>
+                </ul>
+            </section>
+        </section>
+
+        <!-- ===== 备份与恢复 ===== -->
+        <section class="admin-view" id="view-backup" data-view="backup" role="tabpanel" hidden>
+            <div class="view-head">
+                <div>
+                    <p class="eyebrow">BACKUP</p>
+                    <h2>备份与恢复</h2>
+                    <p class="view-desc">导出完整题库（科目、目录、题目、出题设置、手动题单），或从 JSON 备份合并恢复。</p>
+                </div>
+            </div>
+            <section class="admin-card bank-import-panel" aria-label="题库备份">
+                <div class="backup-grid">
+                    <div class="backup-card">
+                        <h3>导出题库</h3>
+                        <p class="admin-muted">生成包含全部题目的 JSON 文件，用作备份或迁移到另一个环境。</p>
+                        <button id="exportQuestionBank" type="button" class="admin-primary">导出完整题库</button>
+                    </div>
+                    <div class="backup-card">
+                        <h3>合并恢复</h3>
+                        <p class="admin-muted">恢复会在现有题库上合并：同科目同题干的题目跳过，已有的目录和设置会更新。</p>
+                        <button id="chooseBankRestore" type="button" class="admin-secondary">从 JSON 备份恢复</button>
+                        <input id="bankRestoreFile" type="file" accept="application/json,.json" hidden>
+                    </div>
+                </div>
+                <p id="bankBackupStatus" role="status" aria-live="polite" class="admin-muted"></p>
+            </section>
+        </section>
+
+        <!-- ===== 连击音效 ===== -->
+        <section class="admin-view" id="view-sounds" data-view="sounds" role="tabpanel" hidden>
+            <div class="view-head">
+                <div>
+                    <p class="eyebrow">SOUNDS</p>
+                    <h2>连击音效</h2>
+                    <p class="view-desc">上传连击提示音，并设置达到某个连击数时播放哪个音效。未配置的次数沿用用户个人设置。</p>
+                </div>
+            </div>
+            <section class="admin-card">
+                <div class="card-head"><h3>上传音效</h3></div>
+                <form id="comboSoundForm" class="sound-upload-form">
+                    <label>音效名称<input id="comboSoundName" maxlength="80" required></label>
+                    <label>本地音频文件<input id="comboSoundFile" type="file" accept="audio/mpeg,audio/wav,audio/ogg,audio/mp4,audio/aac,audio/webm,.mp3,.wav,.ogg,.m4a,.aac,.webm" required></label>
+                    <button id="uploadComboSound" type="submit" class="admin-primary">上传音效</button>
+                </form>
+                <div id="comboSoundList" class="combo-sound-list" aria-live="polite"></div>
+            </section>
+            <section class="admin-card">
+                <div class="card-head">
+                    <h3>连击次数音效规则</h3>
+                    <button id="addComboSoundRule" type="button" class="admin-secondary">＋ 添加规则</button>
+                </div>
+                <p class="admin-muted">管理员统一指定达到某个连击数时播放的音效；未配置的次数沿用用户自己的音效设置。</p>
+                <div id="comboSoundRules" class="combo-rules-list"></div>
+                <div class="combo-rule-actions"><button id="saveComboSoundRules" type="button" class="admin-primary">保存连击规则</button></div>
+            </section>
+        </section>
+    </main>
+</div>
+
+<!-- 新增 / 编辑题目 -->
+<dialog id="questionDialog" class="admin-dialog" aria-labelledby="questionDialogTitle">
+    <form id="questionForm" class="dialog-form">
+        <header class="dialog-head">
+            <div><p class="eyebrow">QUESTION</p><h2 id="questionDialogTitle">新增题目</h2></div>
+            <button type="button" id="closeQuestionDialog" class="icon-btn" aria-label="关闭">×</button>
+        </header>
+        <div class="dialog-body">
+            <input id="questionId" type="hidden">
+            <div class="form-grid">
+                <label>所属科目<select id="questionSubject" required></select></label>
+                <label>所属目录<select id="questionTopic"><option value="">未分类</option></select></label>
+                <label class="wide">题目<textarea id="questionText" rows="2" required></textarea></label>
+                <label>选项 A<input id="optionA" required></label>
+                <label>选项 B<input id="optionB" required></label>
+                <label>选项 C<input id="optionC"></label>
+                <label>选项 D<input id="optionD"></label>
+                <label>正确答案<select id="answer"><option>A</option><option>B</option><option>C</option><option>D</option></select></label>
+                <label class="wide">解析<textarea id="explanation" rows="3"></textarea></label>
+            </div>
+        </div>
+        <div class="dialog-actions">
+            <button type="button" id="cancelEdit" class="admin-secondary">取消</button>
+            <button type="submit" id="saveQuestion" class="admin-primary">添加题目</button>
+        </div>
+    </form>
+</dialog>
+
+<!-- 新增 / 编辑科目 -->
+<dialog id="subjectDialog" class="admin-dialog admin-dialog-sm" aria-labelledby="subjectDialogTitle">
+    <form id="subjectForm" class="dialog-form">
+        <header class="dialog-head">
+            <div><p class="eyebrow">SUBJECT</p><h2 id="subjectDialogTitle">新增科目</h2></div>
+            <button type="button" id="closeSubjectDialog" class="icon-btn" aria-label="关闭">×</button>
+        </header>
+        <div class="dialog-body">
+            <div class="form-grid">
+                <label class="wide">科目名称<input id="subjectName" maxlength="100" required></label>
+                <label class="wide">简介<input id="subjectDescription" maxlength="255" placeholder="可选"></label>
+            </div>
+        </div>
+        <div class="dialog-actions">
+            <button type="button" id="cancelSubjectEdit" class="admin-secondary">取消</button>
+            <button type="submit" class="admin-primary">保存科目</button>
+        </div>
+    </form>
+</dialog>
+
+<script src="/admin.js?v=20261214" defer></script>
+<script src="/admin-import.js?v=20261214" defer></script>
+</body>
+</html>
