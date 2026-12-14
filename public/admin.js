@@ -13,7 +13,8 @@
         comboSounds: [],
         pickerQuestions: [],
         pickerLoadedFor: "",
-        pickerTruncated: false
+        pickerTruncated: false,
+        quizSettingsLoadedFor: ""
     };
 
     /* ---------- 基础 ---------- */
@@ -92,7 +93,15 @@
             tab.classList.toggle("is-active", active);
             tab.setAttribute("aria-selected", String(active));
         });
-        if (name === "settings") loadQuizSettings().catch((error) => announce(error.message));
+        if (name === "settings") {
+            const subjectId = $("quizSubject").value;
+            if (!subjectId) {
+                $("quizSettingsForm").hidden = true;
+                $("quizSettingsEmpty").hidden = false;
+            } else if (state.quizSettingsLoadedFor !== String(subjectId)) {
+                loadQuizSettings().catch((error) => announce(error.message));
+            }
+        }
         if (location.hash.slice(1) !== name) history.replaceState(null, "", "#" + name);
     }
     tabs.forEach((tab) => tab.addEventListener("click", () => showView(tab.dataset.view)));
@@ -742,11 +751,13 @@
         const empty = $("quizSettingsEmpty");
         const subjectId = $("quizSubject").value;
         if (!subjectId) {
+            state.quizSettingsLoadedFor = "";
             form.hidden = true;
             empty.hidden = false;
             return;
         }
         const payload = await api(`/api/admin/subjects/${encodeURIComponent(subjectId)}/quiz-settings`);
+        state.quizSettingsLoadedFor = String(subjectId);
         form.hidden = false;
         empty.hidden = true;
         $("selectionMode").value = payload.data.selection_mode;
@@ -761,6 +772,7 @@
 
     $("quizSubject").addEventListener("change", () => {
         state.pickerLoadedFor = "";
+        state.quizSettingsLoadedFor = "";
         loadQuizSettings().catch((error) => announce(error.message));
     });
     $("selectionMode").addEventListener("change", () => {
@@ -799,10 +811,11 @@
     document.addEventListener("quiz-bank-updated", async () => {
         try {
             state.pickerLoadedFor = "";
+            state.quizSettingsLoadedFor = "";
             await loadSubjects();
             await loadTopicFilter($("subjectFilter").value);
             await loadQuestions();
-            if (!$("quizSettingsForm").hidden) await loadQuizSettings();
+            if ($("quizSubject").value && !$("view-settings").hidden) await loadQuizSettings();
         } catch (error) { announce(error.message); }
     });
 
