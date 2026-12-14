@@ -157,3 +157,23 @@ body.drawer-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .detail-drawer-backdrop, .detail-drawer-panel { transition: none; }
 }
+
+/* ===== 学情分析：二维饼图 ===== */
+.learning-chart { display: flex; align-items: center; gap: 26px; flex-wrap: wrap; }
+.learning-pie { flex: 0 0 200px; width: 200px; height: 200px; }
+.learning-pie svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 10px 22px rgba(24, 52, 92, .14)); }
+.learning-pie path, .learning-pie circle { stroke: var(--panel); stroke-width: 3; }
+.learning-pie-legend { display: grid; gap: 10px; min-width: 0; flex: 1 1 200px; }
+.learning-accuracy { display: flex; align-items: baseline; gap: 10px; margin: 0; color: var(--text); font-weight: 800; }
+.learning-accuracy strong { font-size: 2rem; line-height: 1; color: var(--accent); }
+.learning-accuracy span { color: var(--muted); font-size: .9rem; font-weight: 600; }
+.learning-legend { list-style: none; display: grid; gap: 8px; margin: 0; padding: 0; }
+.learning-legend li { display: flex; align-items: center; gap: 9px; color: var(--text); font-weight: 700; }
+.learning-legend-dot { display: inline-block; width: 12px; height: 12px; flex: 0 0 12px; border-radius: 4px; }
+.learning-legend b { margin-left: auto; color: var(--muted); font-weight: 700; }
+.learning-chart .learning-summary { margin: 0; }
+@media (max-width: 560px) {
+  .learning-chart { justify-content: center; }
+  .learning-pie { flex-basis: 170px; width: 170px; height: 170px; }
+  .learning-pie-legend { flex-basis: 100%; }
+}

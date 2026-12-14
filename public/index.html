@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#f2f8ff">
     <title>在线答题系统</title>
         <script src="/theme-boot.js"></script>
-    <link rel="stylesheet" href="/index.css?v=20261213c">
+    <link rel="stylesheet" href="/index.css?v=20261214">
     <link rel="stylesheet" href="/styles/color-themes.css">
     <link rel="stylesheet" href="/styles/app-shell.css?v=20261214">
     <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=1">
@@ -185,6 +185,67 @@ function renderReviewItem(item, index, options = {}) {
     if(options.showReviewStatus !== false){const review=document.createElement("p");review.className="review-schedule";review.dataset.reviewStatus="true";review.textContent="答对一次即可移出错题本";body.appendChild(review);}
     article.appendChild(body);return article;
 }
+function pieSlicePath(cx,cy,radius,startAngle,endAngle){
+    const x1=cx+radius*Math.cos(startAngle),y1=cy+radius*Math.sin(startAngle);
+    const x2=cx+radius*Math.cos(endAngle),y2=cy+radius*Math.sin(endAngle);
+    const largeArc=endAngle-startAngle>Math.PI?1:0;
+    return `M ${cx} ${cy} L ${x1.toFixed(2)} ${y1.toFixed(2)} A ${radius} ${radius} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z`;
+}
+function renderLearningPie(stats){
+    const total=Math.max(Number(stats.answer_count)||0,0);
+    const correct=Math.min(Math.max(Number(stats.correct_count)||0,0),total);
+    const wrong=Math.max(total-correct,0);
+    const accuracy=total?Math.round(correct/total*100):0;
+    const wrongPercent=total?100-accuracy:0;
+    const svgNS="http://www.w3.org/2000/svg";
+    const svg=document.createElementNS(svgNS,"svg");
+    svg.setAttribute("viewBox","0 0 200 200");
+    svg.setAttribute("role","img");
+    svg.setAttribute("aria-label",total?`答题结果饼图：答对 ${correct} 题，占 ${accuracy}%；答错 ${wrong} 题，占 ${wrongPercent}%`:"暂无答题记录");
+    const slices=[{label:"答对",value:correct,color:"var(--good)"},{label:"答错",value:wrong,color:"var(--bad)"}].filter(slice=>slice.value>0);
+    if(!slices.length){
+        const circle=document.createElementNS(svgNS,"circle");
+        circle.setAttribute("cx","100");circle.setAttribute("cy","100");circle.setAttribute("r","86");circle.setAttribute("fill","var(--soft)");
+        svg.appendChild(circle);
+    }else if(slices.length===1){
+        const circle=document.createElementNS(svgNS,"circle");
+        circle.setAttribute("cx","100");circle.setAttribute("cy","100");circle.setAttribute("r","86");circle.setAttribute("fill",slices[0].color);
+        svg.appendChild(circle);
+    }else{
+        let angle=-Math.PI/2;
+        slices.forEach(slice=>{
+            const sweep=slice.value/total*Math.PI*2;
+            const path=document.createElementNS(svgNS,"path");
+            path.setAttribute("d",pieSlicePath(100,100,86,angle,angle+sweep));
+            path.setAttribute("fill",slice.color);
+            const title=document.createElementNS(svgNS,"title");
+            title.textContent=`${slice.label} ${slice.value} 题（${Math.round(slice.value/total*100)}%）`;
+            path.appendChild(title);
+            svg.appendChild(path);
+            angle+=sweep;
+        });
+    }
+    const pie=document.createElement("div");pie.className="learning-pie";pie.appendChild(svg);
+    const legend=document.createElement("div");legend.className="learning-pie-legend";
+    const headline=document.createElement("p");headline.className="learning-accuracy";
+    const big=document.createElement("strong");big.textContent=total?`${accuracy}%`:"—";
+    const caption=document.createElement("span");caption.textContent="总体正确率";
+    headline.append(big,caption);legend.appendChild(headline);
+    const list=document.createElement("ul");list.className="learning-legend";
+    [["答对",correct,"var(--good)"],["答错",wrong,"var(--bad)"]].forEach(([label,value,color])=>{
+        const item=document.createElement("li");
+        const dot=document.createElement("i");dot.className="learning-legend-dot";dot.style.background=color;
+        const text=document.createElement("span");text.textContent=`${label} ${value} 题`;
+        const percent=document.createElement("b");percent.textContent=total?`${Math.round(value/total*100)}%`:"0%";
+        item.append(dot,text,percent);list.appendChild(item);
+    });
+    legend.appendChild(list);
+    const summary=document.createElement("p");summary.className="learning-summary";
+    summary.textContent=`完成 ${Number(stats.exam_count)||0} 次考试，累计答题 ${total} 题；${Number(stats.due_count)||0} 道错题已到复习时间。`;
+    legend.appendChild(summary);
+    const wrapper=document.createElement("div");wrapper.className="learning-chart";wrapper.append(pie,legend);
+    return wrapper;
+}
 async function openUserPanel(mode) {
     afterAuth=mode;
     setDashboardNavActive(mode);
@@ -225,8 +286,8 @@ async function openUserPanel(mode) {
             payload.data.forEach((item,index)=>{const card=document.createElement("article");card.className="review-item";const body=document.createElement("div");body.className="review-item-body";const title=document.createElement("h3");title.textContent=`${index+1}. ${item.question}`;body.appendChild(title);const meta=document.createElement("p");meta.textContent=`${item.subject_name}${item.topic_name?` · ${item.topic_name}`:""}`;body.appendChild(meta);for(const letter of ["A","B","C","D"]){const value=optionText(item,letter);if(!String(value).trim())continue;const p=document.createElement("p");p.textContent=`${letter}. ${value}`;body.appendChild(p)}if(item.explanation){const explanation=document.createElement("p");explanation.textContent=`解析：${item.explanation}`;body.appendChild(explanation)}const remove=document.createElement("button");remove.type="button";remove.className="secondary";remove.textContent="取消收藏";remove.onclick=async()=>{try{const response=await fetch(`/api/questions/${item.question_id}/favorite`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({favorite:false})});const result=await response.json();if(!response.ok||!result.success)throw new Error(result.message||"操作失败");card.remove();if(!list.querySelector(".review-item"))message.textContent="收藏夹还是空的。答题时点题目旁的星标，就能把题目留在这里。";practiceButton.textContent=`练习收藏题（${list.querySelectorAll(".review-item").length} 道）`;practiceButton.disabled=!list.querySelector(".review-item");}catch(error){message.textContent=error.message}};body.appendChild(remove);card.appendChild(body);list.appendChild(card)});return;
         }
         if(mode==="learning"){
-            const stats=payload.data;const accuracy=stats.answer_count?Math.round(stats.correct_count/stats.answer_count*100):0;
-            const summary=document.createElement("p");summary.className="learning-summary";summary.textContent=`完成 ${stats.exam_count} 次考试，累计答题 ${stats.answer_count} 题，正确率 ${stats.answer_count?accuracy+"%":"暂无数据"}。${stats.due_count} 道错题已到复习时间。`;document.getElementById("recordDetail").replaceChildren(summary);
+            const stats=payload.data;
+            document.getElementById("recordDetail").replaceChildren(renderLearningPie(stats));
             if(stats.due_count){const reviewButton=document.createElement("button");reviewButton.type="button";reviewButton.className="practice-start";reviewButton.textContent=`现在复习到期错题（${stats.due_count} 道）`;reviewButton.onclick=()=>openUserPanel("wrong");document.getElementById("practiceAction").replaceChildren(reviewButton)}
             if(stats.weak_subjects?.length){const heading=document.createElement("h3");heading.textContent="需要多练习的科目";list.appendChild(heading);stats.weak_subjects.forEach(subject=>{const row=document.createElement("article");row.className="review-item";const title=document.createElement("h3");title.textContent=subject.subject_name;const detail=document.createElement("p");detail.textContent=`答题 ${subject.answered_count} 道 · 答错 ${subject.wrong_count} 道 · 正确率 ${subject.accuracy??0}%`;row.append(title,detail);list.appendChild(row)})}
             if(stats.weak_questions?.length){const heading=document.createElement("h3");heading.textContent="薄弱题目与复习进度";list.appendChild(heading);stats.weak_questions.forEach(item=>{const row=document.createElement("article");row.className="review-item";const title=document.createElement("h3");title.textContent=item.question;const detail=document.createElement("p");detail.textContent=`${item.subject_name}${item.topic_name?` · ${item.topic_name}`:""} · 答对 ${item.correct_count}/${item.attempt_count} 次`;row.append(title,detail);list.appendChild(row)})}
