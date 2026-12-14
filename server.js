@@ -1355,13 +1355,23 @@ app.get("/api/user/learning-stats", requireLogin, async (req, res) => {
     } catch (error) { console.error("读取学习分析失败：", error); res.status(500).json({ success: false, message: "读取学习分析失败，请确认已执行 migrations/013_learning_features.sql" }); }
 });
 
+// 把个人备份里的时间值（ISO 字符串或 Date）转成 MySQL DATETIME 字符串（按服务器本地时区），
+// 避免旧版备份里的 ISO 字符串（如 2026-12-14T11:54:55.000Z）写入 DATETIME 列时报错。
+function toMysqlDateTime(value) {
+    if (value === null || value === undefined || value === "") return null;
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) return null;
+    const pad = number => String(number).padStart(2, "0");
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
+
 app.get("/api/user/backup", requireLogin, async (req, res) => {
     try {
         const userId = req.session.user.id;
         const [[preferences]] = await db.query("SELECT question_order, combo_sound_mode, combo_sound_id FROM user_preferences WHERE user_id = ? LIMIT 1", [userId]);
         const [favorites] = await db.query("SELECT question_id FROM user_favorites WHERE user_id = ? ORDER BY question_id", [userId]);
         const [wrongAnswers] = await db.query("SELECT question_id, user_answer FROM user_wrong_answers WHERE user_id = ? ORDER BY question_id", [userId]);
-        const [progress] = await db.query("SELECT question_id, mastered, attempt_count, correct_count, next_review_at, review_count FROM user_question_progress WHERE user_id = ? ORDER BY question_id", [userId]);
+        const [progress] = await db.query("SELECT question_id, mastered, attempt_count, correct_count, DATE_FORMAT(next_review_at, '%Y-%m-%d %H:%i:%s') AS next_review_at, review_count FROM user_question_progress WHERE user_id = ? ORDER BY question_id", [userId]);
         res.json({ success: true, data: { format: "quiz-user-backup", version: 1, exported_at: new Date().toISOString(), preferences: preferences || { question_order: "sequential", combo_sound_mode: "random", combo_sound_id: null }, favorites: favorites.map(row => Number(row.question_id)), wrong_answers: wrongAnswers, progress } });
     } catch (error) { console.error("导出个人备份失败：", error); res.status(500).json({ success: false, message: "导出个人备份失败，请确认已执行 migrations/013_learning_features.sql" }); }
 });
@@ -1394,7 +1404,7 @@ app.post("/api/user/backup/restore", requireLogin, async (req, res) => {
                  ON DUPLICATE KEY UPDATE mastered = GREATEST(mastered, VALUES(mastered)), attempt_count = GREATEST(attempt_count, VALUES(attempt_count)),
                     correct_count = GREATEST(correct_count, VALUES(correct_count)), next_review_at = COALESCE(next_review_at, VALUES(next_review_at)),
                     review_count = GREATEST(review_count, VALUES(review_count))`,
-                [userId, mastered, attempts, correct, row.next_review_at || null, reviewCount, questionId]
+                [userId, mastered, attempts, correct, toMysqlDateTime(row.next_review_at), reviewCount, questionId]
             );
         }
         const prefs = backup.preferences || {};
