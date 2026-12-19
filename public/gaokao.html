@@ -8,7 +8,7 @@
 <script src="/theme-boot.js"></script>
 <link rel="stylesheet" href="/styles/color-themes.css">
 <link rel="stylesheet" href="/styles/app-shell.css?v=20261214">
-<link rel="stylesheet" href="/gaokao.css?v=20261219">
+<link rel="stylesheet" href="/gaokao.css?v=20261219b">
 <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=1">
 <link rel="apple-touch-icon" href="/favicon.png?v=1">
 </head>
@@ -133,24 +133,29 @@
             <p id="noteEmpty" class="empty-state" hidden>还没有笔记。把模糊的焦虑写成可以逐项解决的问题吧。</p>
         </section>
 
-        <section class="sprint-card sprint-colleges" aria-labelledby="collegeTitle">
-            <div class="card-header">
-                <div><p class="eyebrow">COLLEGE</p><h2 id="collegeTitle">择校参考</h2></div>
-                <span id="collegeMarkedCount" class="pill">已标记 0 所</span>
+        <section class="sprint-card sprint-colleges is-collapsed" id="collegeCard" aria-labelledby="collegeTitle">
+            <div class="card-header college-header">
+                <div><p class="eyebrow">COLLEGE</p><h2 id="collegeTitle">择校参考</h2><p id="collegeSubtitle" class="hint college-subtitle"></p></div>
+                <div class="college-header-actions">
+                    <span id="collegeMarkedCount" class="pill">已标记 0 所</span>
+                    <button type="button" id="collegeToggleBtn" class="college-toggle" aria-expanded="false" aria-controls="collegePanel"><span id="collegeToggleLabel">展开</span><span class="college-toggle-icon" aria-hidden="true">▾</span></button>
+                </div>
             </div>
-            <p class="hint">院校数据整理自《重庆高职分类考试备考与择校手册 2027》第 5 章，是 2026 年录取参考，不是 2027 招生计划；请以当年招生计划和招生章程为准。</p>
-            <div class="college-filters">
-                <label>层次<select id="collegeLevel"><option value="">全部</option><option value="本科">本科招生</option><option value="专科">专科招生</option></select></label>
-                <label>性质<select id="collegeNature"><option value="">全部</option><option value="公办">公办</option><option value="民办">民办</option><option value="新疆兵团">新疆兵团</option></select></label>
-                <label>科类（2026旧）<select id="collegeCategory"><option value="">全部科类</option></select></label>
-                <label class="college-search-label">搜索<input id="collegeSearch" type="search" placeholder="学校名称"></label>
-                <div class="college-marked-toggle"><input id="collegeOnlyMarked" type="checkbox"><label for="collegeOnlyMarked">只看已标记</label></div>
-            </div>
-            <div id="collegeGoals" class="college-goals"></div>
-            <div id="collegeList" class="college-list"></div>
-            <div class="college-foot">
-                <span id="collegeCount" class="hint"></span>
-                <button type="button" id="toggleCollegeMore" class="sprint-btn sprint-btn-ghost">显示更多</button>
+            <div id="collegePanel" class="college-panel" hidden>
+                <p class="hint">院校数据整理自《重庆高职分类考试备考与择校手册 2027》第 5 章，是 2026 年录取参考，不是 2027 招生计划；请以当年招生计划和招生章程为准。</p>
+                <div class="college-filters">
+                    <label>层次<select id="collegeLevel"><option value="">全部</option><option value="本科">本科招生</option><option value="专科">专科招生</option></select></label>
+                    <label>性质<select id="collegeNature"><option value="">全部</option><option value="公办">公办</option><option value="民办">民办</option><option value="新疆兵团">新疆兵团</option></select></label>
+                    <label>科类（2026旧）<select id="collegeCategory"><option value="">全部科类</option></select></label>
+                    <label class="college-search-label">搜索<input id="collegeSearch" type="search" placeholder="学校名称"></label>
+                    <div class="college-marked-toggle"><input id="collegeOnlyMarked" type="checkbox"><label for="collegeOnlyMarked">只看已标记</label></div>
+                </div>
+                <div id="collegeGoals" class="college-goals"></div>
+                <div id="collegeList" class="college-list"></div>
+                <div class="college-foot">
+                    <span id="collegeCount" class="hint"></span>
+                    <button type="button" id="toggleCollegeMore" class="sprint-btn sprint-btn-ghost">显示更多</button>
+                </div>
             </div>
         </section>
     </div>
@@ -199,6 +204,6 @@
 </dialog>
 
 <script src="/sprint-colleges.js?v=20261219"></script>
-<script src="/gaokao.js?v=20261219b" defer></script>
+<script src="/gaokao.js?v=20261219c" defer></script>
 </body>
 </html>

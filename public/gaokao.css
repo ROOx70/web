@@ -166,6 +166,23 @@ body { margin: 0; min-height: 100vh; background: var(--page); color: var(--text)
 .note-item small { color: var(--muted); font-size: .72rem; }
 
 /* 择校 */
+/* 择校参考可收纳卡片 */
+.sprint-colleges.is-collapsed .college-header { margin-bottom: 0; }
+.college-header { align-items: center; }
+.college-subtitle { margin: 4px 0 0; }
+.college-header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.college-toggle {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 34px; padding: 5px 11px;
+  border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text);
+  font: inherit; font-size: .8rem; font-weight: 750; cursor: pointer;
+}
+.college-toggle:hover { border-color: var(--accent); color: var(--accent); }
+.college-toggle:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 2px; }
+.college-toggle-icon { display: inline-block; line-height: 1; font-size: 1rem; transition: transform .2s ease; }
+.college-toggle[aria-expanded="true"] .college-toggle-icon { transform: rotate(180deg); }
+.college-panel { margin-top: 12px; }
+@media (prefers-reduced-motion: reduce) { .college-toggle-icon { transition: none; } }
+
 .college-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 8px; align-items: end; margin: 10px 0 8px; }
 .college-filters label { display: grid; gap: 4px; min-width: 0; color: var(--muted); font-size: .72rem; font-weight: 700; }
 .college-filters select, .college-filters input { min-height: 36px; padding: 6px 8px; font-size: .8rem; }

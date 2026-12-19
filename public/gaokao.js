@@ -516,6 +516,18 @@
     $("collegeSearch").addEventListener("input", readCollegeFilters);
     $("toggleCollegeMore").addEventListener("click", () => { state.collegeLimit += 12; renderColleges(); });
 
+    const COLLEGE_PANEL_KEY = "quiz-sprint-college-open";
+    function setCollegePanel(open, persist = true) {
+        $("collegePanel").hidden = !open;
+        $("collegeToggleBtn").setAttribute("aria-expanded", String(open));
+        $("collegeToggleLabel").textContent = open ? "收起" : "展开";
+        $("collegeCard").classList.toggle("is-collapsed", !open);
+        if (persist) {
+            try { localStorage.setItem(COLLEGE_PANEL_KEY, open ? "1" : "0"); } catch (_) { /* ignore */ }
+        }
+    }
+    $("collegeToggleBtn").addEventListener("click", () => setCollegePanel($("collegePanel").hidden));
+
     /* ---------- 设置弹窗 ---------- */
     $("openSettingsBtn").addEventListener("click", () => {
         const settings = state.settings;
@@ -576,6 +588,10 @@
     }
 
     async function init() {
+        $("collegeSubtitle").textContent = `${COLLEGES.length} 所院校 · 2026 年录取参考`;
+        let collegeOpen = false;
+        try { collegeOpen = localStorage.getItem(COLLEGE_PANEL_KEY) === "1"; } catch (_) { /* ignore */ }
+        setCollegePanel(collegeOpen, false);
         initCollegeFilters();
         renderCalendar();
         renderTip();
