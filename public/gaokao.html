@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f2f8ff">
+<title>高考冲刺 · 在线答题系统</title>
+<script src="/theme-boot.js"></script>
+<link rel="stylesheet" href="/styles/color-themes.css">
+<link rel="stylesheet" href="/styles/app-shell.css?v=20261214">
+<link rel="stylesheet" href="/gaokao.css?v=20261219">
+<link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=1">
+<link rel="apple-touch-icon" href="/favicon.png?v=1">
+</head>
+<body>
+<header class="sprint-topbar">
+    <a class="site-brand" href="/index.html"><span class="site-brand-mark" aria-hidden="true">答</span><span>在线答题系统</span></a>
+    <nav class="sprint-toplinks" aria-label="快捷导航">
+        <a href="/index.html">返回首页</a>
+        <a href="/subjects.html">开始答题</a>
+        <button id="themeToggle" type="button">切换夜间模式</button>
+    </nav>
+</header>
+
+<main class="sprint-shell">
+    <p id="sprintStatus" class="sprint-status" role="status" aria-live="polite"></p>
+
+    <section class="sprint-hero" aria-labelledby="sprintTitle">
+        <div class="hero-main">
+            <p class="eyebrow">高考冲刺 · 2027</p>
+            <h1 id="sprintTitle">把长假，变成你的主场</h1>
+            <p class="hero-sub">给重庆合川 · 2027 届中职高三的你</p>
+            <div class="countdown" aria-live="polite">
+                <span class="countdown-label">距 <strong id="examNameLabel">2027年重庆高职分类考试</strong> 还有</span>
+                <strong id="countdownDays">—</strong>
+                <span class="countdown-unit">天</span>
+                <span id="examDateLabel" class="countdown-date"></span>
+            </div>
+            <p id="phaseText" class="hero-phase"></p>
+            <p id="goalLine" class="hero-goal"></p>
+        </div>
+        <div class="hero-side">
+            <button type="button" id="openSettingsBtn" class="sprint-btn sprint-btn-light">调整考试日期 / 目标</button>
+            <a class="sprint-btn sprint-btn-light" href="/subjects.html">去刷题 →</a>
+        </div>
+    </section>
+
+    <section class="sprint-stats" aria-label="冲刺概览">
+        <article class="sprint-stat">
+            <span class="sprint-stat-icon is-pink" aria-hidden="true">✓</span>
+            <div><p>连续打卡</p><strong id="statStreak">—</strong><small>天</small></div>
+        </article>
+        <article class="sprint-stat">
+            <span class="sprint-stat-icon is-blue" aria-hidden="true">▤</span>
+            <div><p>累计打卡</p><strong id="statTotal">—</strong><small>天</small></div>
+        </article>
+        <article class="sprint-stat">
+            <span class="sprint-stat-icon is-yellow" aria-hidden="true">◷</span>
+            <div><p>待完成任务</p><strong id="statPending">—</strong><small>项</small></div>
+        </article>
+        <article class="sprint-stat">
+            <span class="sprint-stat-icon is-green" aria-hidden="true">☆</span>
+            <div><p>任务完成率</p><strong id="statRate">—</strong><small></small></div>
+        </article>
+    </section>
+
+    <div class="sprint-grid">
+        <section class="sprint-card sprint-calendar" aria-labelledby="calendarTitle">
+            <div class="card-header">
+                <div><p class="eyebrow">CHECK-IN</p><h2 id="calendarTitle">日历打卡</h2></div>
+                <div class="calendar-nav">
+                    <button type="button" id="prevMonth" class="icon-btn" aria-label="上个月">‹</button>
+                    <strong id="calendarMonth">—</strong>
+                    <button type="button" id="nextMonth" class="icon-btn" aria-label="下个月">›</button>
+                </div>
+            </div>
+            <div class="calendar-weekdays" aria-hidden="true"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+            <div id="calendarGrid" class="calendar-grid" role="grid" aria-label="打卡日历"></div>
+            <div class="checkin-editor">
+                <p id="selectedDateLabel" class="checkin-label">请选择日期</p>
+                <div class="checkin-row">
+                    <input id="checkinNote" maxlength="255" placeholder="今天的学习备注（可选）">
+                    <button type="button" id="toggleCheckin" class="sprint-btn sprint-btn-primary">打卡</button>
+                </div>
+                <div class="checkin-row checkin-row-sub">
+                    <button type="button" id="saveCheckinNote" class="sprint-btn sprint-btn-ghost" hidden>保存备注</button>
+                    <span id="bestStreakText" class="hint"></span>
+                </div>
+                <p id="checkinFeedback" class="form-status" role="status" aria-live="polite"></p>
+                <p class="hint">点击今天或过去的日期可以打卡/补卡；未来日期不能打卡。连续打卡按今天（或截至昨天）起连续的天数计算。</p>
+            </div>
+        </section>
+
+        <section class="sprint-card sprint-tasks" aria-labelledby="taskTitle">
+            <div class="card-header">
+                <div><p class="eyebrow">TASKS</p><h2 id="taskTitle">任务清单</h2></div>
+                <span id="taskProgressText" class="pill">—</span>
+            </div>
+            <form id="taskForm" class="task-form" autocomplete="off">
+                <input type="hidden" id="taskEditId">
+                <input id="taskTitleInput" maxlength="200" placeholder="添加任务，例如：数学错题回炉 20 分钟" required>
+                <div class="task-form-row">
+                    <label>科目<select id="taskSubject"><option value="语文">语文</option><option value="数学">数学</option><option value="英语">英语</option><option value="专业课">专业课</option><option value="其他">其他</option></select></label>
+                    <label>优先级<select id="taskPriority"><option value="high">高</option><option value="medium" selected>中</option><option value="low">低</option></select></label>
+                    <label>截止日期<input id="taskDueDate" type="date"></label>
+                    <button type="submit" id="taskSubmitBtn" class="sprint-btn sprint-btn-primary">添加任务</button>
+                    <button type="button" id="taskCancelBtn" class="sprint-btn sprint-btn-ghost" hidden>取消编辑</button>
+                </div>
+                <p id="taskError" class="form-error" role="alert"></p>
+            </form>
+            <div class="task-filters" role="group" aria-label="任务筛选">
+                <button type="button" data-filter="all" class="is-active">全部</button>
+                <button type="button" data-filter="pending">待完成</button>
+                <button type="button" data-filter="done">已完成</button>
+                <button type="button" data-filter="today">今天到期</button>
+                <button type="button" data-filter="overdue">已逾期</button>
+            </div>
+            <ul id="taskList" class="task-list"></ul>
+            <p id="taskEmpty" class="empty-state" hidden>还没有任务，先添加一个今天要完成的小目标吧。</p>
+        </section>
+    </div>
+
+    <div class="sprint-grid sprint-grid-lower">
+        <section class="sprint-card sprint-notes" aria-labelledby="notesTitle">
+            <div class="card-header">
+                <div><p class="eyebrow">NOTES</p><h2 id="notesTitle">备考随记</h2></div>
+            </div>
+            <form id="noteForm" class="note-form">
+                <textarea id="noteInput" rows="2" maxlength="2000" placeholder="记下今天的卡点、老师的话、明天第一件事…" required></textarea>
+                <button type="submit" class="sprint-btn sprint-btn-primary">保存笔记</button>
+            </form>
+            <ul id="noteList" class="note-list"></ul>
+            <p id="noteEmpty" class="empty-state" hidden>还没有笔记。把模糊的焦虑写成可以逐项解决的问题吧。</p>
+        </section>
+
+        <section class="sprint-card sprint-colleges" aria-labelledby="collegeTitle">
+            <div class="card-header">
+                <div><p class="eyebrow">COLLEGE</p><h2 id="collegeTitle">择校参考</h2></div>
+                <span id="collegeMarkedCount" class="pill">已标记 0 所</span>
+            </div>
+            <p class="hint">院校数据整理自《重庆高职分类考试备考与择校手册 2027》第 5 章，是 2026 年录取参考，不是 2027 招生计划；请以当年招生计划和招生章程为准。</p>
+            <div class="college-filters">
+                <label>层次<select id="collegeLevel"><option value="">全部</option><option value="本科">本科招生</option><option value="专科">专科招生</option></select></label>
+                <label>性质<select id="collegeNature"><option value="">全部</option><option value="公办">公办</option><option value="民办">民办</option><option value="新疆兵团">新疆兵团</option></select></label>
+                <label>科类（2026旧）<select id="collegeCategory"><option value="">全部科类</option></select></label>
+                <label class="college-search-label">搜索<input id="collegeSearch" type="search" placeholder="学校名称"></label>
+                <div class="college-marked-toggle"><input id="collegeOnlyMarked" type="checkbox"><label for="collegeOnlyMarked">只看已标记</label></div>
+            </div>
+            <div id="collegeGoals" class="college-goals"></div>
+            <div id="collegeList" class="college-list"></div>
+            <div class="college-foot">
+                <span id="collegeCount" class="hint"></span>
+                <button type="button" id="toggleCollegeMore" class="sprint-btn sprint-btn-ghost">显示更多</button>
+            </div>
+        </section>
+    </div>
+
+    <section class="sprint-card sprint-shortcuts" aria-labelledby="nextTitle">
+        <div class="card-header"><div><p class="eyebrow">NEXT</p><h2 id="nextTitle">下一步做什么</h2></div></div>
+        <div class="sprint-links">
+            <a id="sprintSubjectLink" class="sprint-link is-primary" href="/subjects.html">
+                <strong>高考冲刺专项题库</strong>
+                <span id="sprintSubjectText">打开题库，按手册考点做练习</span>
+            </a>
+            <a class="sprint-link" href="/index.html">
+                <strong>错题复习 / 学习分析 / 成绩记录</strong>
+                <span>回到学习首页继续当天练习</span>
+            </a>
+            <a class="sprint-link" href="/settings.html">
+                <strong>偏好设置</strong>
+                <span>出题顺序、连击音效与个人备份</span>
+            </a>
+        </div>
+        <p id="todayTip" class="sprint-tip"></p>
+    </section>
+</main>
+
+<dialog id="settingsDialog" class="sprint-dialog" aria-labelledby="settingsDialogTitle">
+    <form id="settingsForm" class="dialog-form">
+        <header class="dialog-head">
+            <div><p class="eyebrow">GOAL</p><h2 id="settingsDialogTitle">调整考试日期 / 目标</h2></div>
+            <button type="button" id="closeSettingsDialog" class="icon-btn" aria-label="关闭">×</button>
+        </header>
+        <div class="dialog-body">
+            <p class="hint">手册把 2027-03-15 暂作排程锚点，不是官方确切考试日；请拿到准考证后改成真实日期。</p>
+            <div class="form-grid">
+                <label class="wide">考试名称<input id="settingExamName" maxlength="80" required></label>
+                <label>考试日期<input id="settingExamDate" type="date"></label>
+                <label>目标分数（0–750）<input id="settingTargetScore" type="number" min="0" max="750" step="1"></label>
+                <label class="wide">目标院校 / 专业<input id="settingTargetSchool" maxlength="100" placeholder="例如：重庆航天职业技术学院 · 软件技术"></label>
+            </div>
+            <p id="settingsError" class="form-error" role="alert"></p>
+        </div>
+        <div class="dialog-actions">
+            <button type="button" id="cancelSettingsEdit" class="sprint-btn sprint-btn-ghost">取消</button>
+            <button type="submit" class="sprint-btn sprint-btn-primary">保存目标</button>
+        </div>
+    </form>
+</dialog>
+
+<script src="/sprint-colleges.js?v=20261219"></script>
+<script src="/gaokao.js?v=20261219" defer></script>
+</body>
+</html>

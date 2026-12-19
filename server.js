@@ -1950,6 +1950,281 @@ app.post("/api/admin/questions/:id/restore", requireAdmin, async (req, res) => {
 });
 
 // ====================
+// 高考冲刺专区
+// ====================
+const SPRINT_SUBJECTS = ["语文", "数学", "英语", "专业课", "其他"];
+const SPRINT_PRIORITIES = ["high", "medium", "low"];
+const SPRINT_GOAL_LEVELS = ["target", "reach", "match", "safety"];
+const SPRINT_DEFAULT_SETTINGS = { exam_name: "2027年重庆高职分类考试", exam_date: "2027-03-15", target_score: null, target_school: "" };
+
+function sprintToday() {
+    const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+    const part = type => parts.find(item => item.type === type)?.value;
+    return `${part("year")}-${part("month")}-${part("day")}`;
+}
+function sprintIsDate(value) {
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const [year, month, day] = value.split("-").map(Number);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+function sprintAddDays(value, delta) {
+    const [year, month, day] = value.split("-").map(Number);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    date.setUTCDate(date.getUTCDate() + delta);
+    return date.toISOString().slice(0, 10);
+}
+function sprintDaysBetween(a, b) {
+    const [ay, am, ad] = a.split("-").map(Number);
+    const [by, bm, bd] = b.split("-").map(Number);
+    return Math.round((Date.UTC(ay, am - 1, ad) - Date.UTC(by, bm - 1, bd)) / 86400000);
+}
+function sprintStreak(dates, today) {
+    const set = new Set(dates);
+    let cursor = set.has(today) ? today : sprintAddDays(today, -1);
+    let current = 0;
+    while (set.has(cursor)) { current++; cursor = sprintAddDays(cursor, -1); }
+    let best = 0, run = 0, previous = null;
+    for (const date of [...set].sort()) {
+        run = previous && sprintAddDays(previous, 1) === date ? run + 1 : 1;
+        if (run > best) best = run;
+        previous = date;
+    }
+    return { current, best };
+}
+
+async function loadSprintState(userId) {
+    const today = sprintToday();
+    const [[settingRow]] = await db.query("SELECT exam_name, DATE_FORMAT(exam_date, '%Y-%m-%d') AS exam_date, target_score, target_school FROM sprint_settings WHERE user_id = ? LIMIT 1", [userId]);
+    const settings = settingRow ? {
+        exam_name: settingRow.exam_name || SPRINT_DEFAULT_SETTINGS.exam_name,
+        exam_date: settingRow.exam_date || null,
+        target_score: settingRow.target_score === null || settingRow.target_score === undefined ? null : Number(settingRow.target_score),
+        target_school: settingRow.target_school || ""
+    } : { ...SPRINT_DEFAULT_SETTINGS };
+    const [checkins] = await db.query("SELECT DATE_FORMAT(check_date, '%Y-%m-%d') AS date, note FROM sprint_checkins WHERE user_id = ? ORDER BY check_date ASC", [userId]);
+    const [taskRows] = await db.query("SELECT id, title, subject, priority, DATE_FORMAT(due_date, '%Y-%m-%d') AS due_date, is_done, created_at, updated_at FROM sprint_tasks WHERE user_id = ?", [userId]);
+    const priorityWeight = { high: 0, medium: 1, low: 2 };
+    const tasks = taskRows.map(row => ({ ...row, is_done: Number(row.is_done) ? 1 : 0 })).sort((a, b) => {
+        if (a.is_done !== b.is_done) return a.is_done - b.is_done;
+        if (a.due_date && b.due_date && a.due_date !== b.due_date) return a.due_date < b.due_date ? -1 : 1;
+        if (Boolean(a.due_date) !== Boolean(b.due_date)) return a.due_date ? -1 : 1;
+        const weightDiff = (priorityWeight[a.priority] ?? 1) - (priorityWeight[b.priority] ?? 1);
+        if (weightDiff) return weightDiff;
+        return b.id - a.id;
+    });
+    const [notes] = await db.query("SELECT id, content, created_at, updated_at FROM sprint_notes WHERE user_id = ? ORDER BY id DESC", [userId]);
+    const [goals] = await db.query("SELECT college_name, level, note FROM sprint_college_goals WHERE user_id = ? ORDER BY updated_at DESC", [userId]);
+    const dates = checkins.map(row => row.date);
+    const streak = sprintStreak(dates, today);
+    const month = today.slice(0, 7);
+    const tasksDone = tasks.filter(task => task.is_done).length;
+    const stats = {
+        total_checkins: dates.length,
+        month_checkins: dates.filter(date => date.startsWith(month)).length,
+        streak: streak.current,
+        best_streak: streak.best,
+        tasks_total: tasks.length,
+        tasks_done: tasksDone,
+        tasks_pending: tasks.length - tasksDone,
+        tasks_today: tasks.filter(task => !task.is_done && task.due_date === today).length,
+        tasks_overdue: tasks.filter(task => !task.is_done && task.due_date && task.due_date < today).length
+    };
+    const daysLeft = settings.exam_date ? sprintDaysBetween(settings.exam_date, today) : null;
+    return { today, settings, stats, checkins, tasks, notes, goals, days_left: daysLeft };
+}
+
+app.get("/api/sprint", requireLogin, async (req, res) => {
+    try {
+        const data = await loadSprintState(req.session.user.id);
+        res.json({ success: true, data });
+    } catch (error) {
+        console.error("读取高考冲刺数据失败：", error);
+        res.status(500).json({ success: false, message: "读取高考冲刺数据失败，请确认已执行 migrations/014_sprint_zone.sql" });
+    }
+});
+
+app.post("/api/sprint/checkins", requireLogin, async (req, res) => {
+    try {
+        const date = String(req.body.date || "");
+        const today = sprintToday();
+        if (!sprintIsDate(date) || date > today) return res.status(400).json({ success: false, message: "只能为今天或过去的日期打卡" });
+        if (req.body.checked === false) {
+            await db.query("DELETE FROM sprint_checkins WHERE user_id = ? AND check_date = ?", [req.session.user.id, date]);
+            return res.json({ success: true, message: "已取消打卡" });
+        }
+        const note = String(req.body.note ?? "").trim().slice(0, 255);
+        await db.query(
+            "INSERT INTO sprint_checkins (user_id, check_date, note) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE note = VALUES(note), updated_at = CURRENT_TIMESTAMP",
+            [req.session.user.id, date, note || null]
+        );
+        res.json({ success: true, message: "打卡成功" });
+    } catch (error) {
+        console.error("保存冲刺打卡失败：", error);
+        res.status(500).json({ success: false, message: "保存打卡失败，请确认已执行 migrations/014_sprint_zone.sql" });
+    }
+});
+
+app.post("/api/sprint/tasks", requireLogin, async (req, res) => {
+    try {
+        const title = String(req.body.title || "").trim();
+        if (!title || title.length > 200) return res.status(400).json({ success: false, message: "任务标题需为 1 至 200 个字符" });
+        const subject = SPRINT_SUBJECTS.includes(String(req.body.subject || "")) ? String(req.body.subject) : "其他";
+        const priority = SPRINT_PRIORITIES.includes(String(req.body.priority || "")) ? String(req.body.priority) : "medium";
+        const rawDue = req.body.due_date === "" || req.body.due_date === null || req.body.due_date === undefined ? null : String(req.body.due_date);
+        if (rawDue !== null && !sprintIsDate(rawDue)) return res.status(400).json({ success: false, message: "截止日期格式无效" });
+        const [result] = await db.query(
+            "INSERT INTO sprint_tasks (user_id, title, subject, priority, due_date) VALUES (?, ?, ?, ?, ?)",
+            [req.session.user.id, title, subject, priority, rawDue]
+        );
+        res.status(201).json({ success: true, data: { id: result.insertId }, message: "任务已添加" });
+    } catch (error) {
+        console.error("添加冲刺任务失败：", error);
+        res.status(500).json({ success: false, message: "添加任务失败，请确认已执行 migrations/014_sprint_zone.sql" });
+    }
+});
+
+app.put("/api/sprint/tasks/:id", requireLogin, async (req, res) => {
+    try {
+        const id = Number(req.params.id);
+        if (!Number.isInteger(id) || id < 1) return res.status(400).json({ success: false, message: "任务编号无效" });
+        const [existing] = await db.query("SELECT id FROM sprint_tasks WHERE id = ? AND user_id = ? LIMIT 1", [id, req.session.user.id]);
+        if (!existing.length) return res.status(404).json({ success: false, message: "任务不存在" });
+        const body = req.body || {};
+        const sets = [], params = [];
+        if (Object.prototype.hasOwnProperty.call(body, "title")) {
+            const title = String(body.title || "").trim();
+            if (!title || title.length > 200) return res.status(400).json({ success: false, message: "任务标题需为 1 至 200 个字符" });
+            sets.push("title = ?"); params.push(title);
+        }
+        if (Object.prototype.hasOwnProperty.call(body, "subject")) {
+            if (!SPRINT_SUBJECTS.includes(String(body.subject))) return res.status(400).json({ success: false, message: "任务科目无效" });
+            sets.push("subject = ?"); params.push(String(body.subject));
+        }
+        if (Object.prototype.hasOwnProperty.call(body, "priority")) {
+            if (!SPRINT_PRIORITIES.includes(String(body.priority))) return res.status(400).json({ success: false, message: "任务优先级无效" });
+            sets.push("priority = ?"); params.push(String(body.priority));
+        }
+        if (Object.prototype.hasOwnProperty.call(body, "due_date")) {
+            const rawDue = body.due_date === "" || body.due_date === null || body.due_date === undefined ? null : String(body.due_date);
+            if (rawDue !== null && !sprintIsDate(rawDue)) return res.status(400).json({ success: false, message: "截止日期格式无效" });
+            sets.push("due_date = ?"); params.push(rawDue);
+        }
+        if (Object.prototype.hasOwnProperty.call(body, "is_done")) {
+            const done = Boolean(body.is_done);
+            sets.push("is_done = ?"); params.push(done ? 1 : 0);
+            sets.push(done ? "done_at = NOW()" : "done_at = NULL");
+        }
+        if (!sets.length) return res.status(400).json({ success: false, message: "没有可更新的内容" });
+        await db.query(`UPDATE sprint_tasks SET ${sets.join(", ")} WHERE id = ? AND user_id = ?`, [...params, id, req.session.user.id]);
+        res.json({ success: true, message: "任务已更新" });
+    } catch (error) {
+        console.error("更新冲刺任务失败：", error);
+        res.status(500).json({ success: false, message: "更新任务失败，请确认已执行 migrations/014_sprint_zone.sql" });
+    }
+});
+
+app.delete("/api/sprint/tasks/:id", requireLogin, async (req, res) => {
+    try {
+        const id = Number(req.params.id);
+        if (!Number.isInteger(id) || id < 1) return res.status(400).json({ success: false, message: "任务编号无效" });
+        const [result] = await db.query("DELETE FROM sprint_tasks WHERE id = ? AND user_id = ?", [id, req.session.user.id]);
+        if (!result.affectedRows) return res.status(404).json({ success: false, message: "任务不存在" });
+        res.json({ success: true, message: "任务已删除" });
+    } catch (error) {
+        console.error("删除冲刺任务失败：", error);
+        res.status(500).json({ success: false, message: "删除任务失败" });
+    }
+});
+
+app.post("/api/sprint/notes", requireLogin, async (req, res) => {
+    try {
+        const content = String(req.body.content || "").trim();
+        if (!content || content.length > 2000) return res.status(400).json({ success: false, message: "笔记内容需为 1 至 2000 个字符" });
+        const [result] = await db.query("INSERT INTO sprint_notes (user_id, content) VALUES (?, ?)", [req.session.user.id, content]);
+        res.status(201).json({ success: true, data: { id: result.insertId }, message: "笔记已保存" });
+    } catch (error) {
+        console.error("保存冲刺笔记失败：", error);
+        res.status(500).json({ success: false, message: "保存笔记失败，请确认已执行 migrations/014_sprint_zone.sql" });
+    }
+});
+
+app.delete("/api/sprint/notes/:id", requireLogin, async (req, res) => {
+    try {
+        const id = Number(req.params.id);
+        if (!Number.isInteger(id) || id < 1) return res.status(400).json({ success: false, message: "笔记编号无效" });
+        const [result] = await db.query("DELETE FROM sprint_notes WHERE id = ? AND user_id = ?", [id, req.session.user.id]);
+        if (!result.affectedRows) return res.status(404).json({ success: false, message: "笔记不存在" });
+        res.json({ success: true, message: "笔记已删除" });
+    } catch (error) {
+        console.error("删除冲刺笔记失败：", error);
+        res.status(500).json({ success: false, message: "删除笔记失败" });
+    }
+});
+
+app.put("/api/sprint/settings", requireLogin, async (req, res) => {
+    try {
+        const userId = req.session.user.id;
+        const [rows] = await db.query("SELECT exam_name, DATE_FORMAT(exam_date, '%Y-%m-%d') AS exam_date, target_score, target_school FROM sprint_settings WHERE user_id = ? LIMIT 1", [userId]);
+        const current = rows[0] ? { exam_name: rows[0].exam_name, exam_date: rows[0].exam_date || null, target_score: rows[0].target_score === null ? null : Number(rows[0].target_score), target_school: rows[0].target_school || "" } : { ...SPRINT_DEFAULT_SETTINGS };
+        const body = req.body || {};
+        const examName = body.exam_name !== undefined ? String(body.exam_name).trim() : current.exam_name;
+        if (!examName || examName.length > 80) return res.status(400).json({ success: false, message: "考试名称需为 1 至 80 个字符" });
+        const examDate = body.exam_date !== undefined ? (body.exam_date === null || body.exam_date === "" ? null : String(body.exam_date)) : current.exam_date;
+        if (examDate !== null && !sprintIsDate(examDate)) return res.status(400).json({ success: false, message: "考试日期格式无效" });
+        let targetScore = current.target_score;
+        if (body.target_score !== undefined) {
+            if (body.target_score === null || body.target_score === "") targetScore = null;
+            else {
+                const value = Number(body.target_score);
+                if (!Number.isInteger(value) || value < 0 || value > 750) return res.status(400).json({ success: false, message: "目标分数需为 0 至 750 的整数" });
+                targetScore = value;
+            }
+        }
+        const targetSchool = body.target_school !== undefined ? String(body.target_school || "").trim() : current.target_school;
+        if (targetSchool.length > 100) return res.status(400).json({ success: false, message: "目标院校不能超过 100 个字符" });
+        await db.query(
+            `INSERT INTO sprint_settings (user_id, exam_name, exam_date, target_score, target_school) VALUES (?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE exam_name = VALUES(exam_name), exam_date = VALUES(exam_date), target_score = VALUES(target_score), target_school = VALUES(target_school)`,
+            [userId, examName, examDate, targetScore, targetSchool || null]
+        );
+        res.json({ success: true, message: "考试目标已保存" });
+    } catch (error) {
+        console.error("保存冲刺设置失败：", error);
+        res.status(500).json({ success: false, message: "保存设置失败，请确认已执行 migrations/014_sprint_zone.sql" });
+    }
+});
+
+app.post("/api/sprint/colleges", requireLogin, async (req, res) => {
+    try {
+        const name = String(req.body.college_name || "").trim();
+        const level = String(req.body.level || "target");
+        if (!name || name.length > 120) return res.status(400).json({ success: false, message: "院校名称无效" });
+        if (!SPRINT_GOAL_LEVELS.includes(level)) return res.status(400).json({ success: false, message: "择校梯度无效" });
+        await db.query(
+            "INSERT INTO sprint_college_goals (user_id, college_name, level) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE level = VALUES(level)",
+            [req.session.user.id, name, level]
+        );
+        res.json({ success: true, message: "择校目标已保存" });
+    } catch (error) {
+        console.error("保存择校目标失败：", error);
+        res.status(500).json({ success: false, message: "保存择校目标失败，请确认已执行 migrations/014_sprint_zone.sql" });
+    }
+});
+
+app.delete("/api/sprint/colleges/:name", requireLogin, async (req, res) => {
+    try {
+        const name = String(req.params.name || "").trim();
+        if (!name) return res.status(400).json({ success: false, message: "院校名称无效" });
+        await db.query("DELETE FROM sprint_college_goals WHERE user_id = ? AND college_name = ?", [req.session.user.id, name]);
+        res.json({ success: true, message: "已取消择校标记" });
+    } catch (error) {
+        console.error("删除择校目标失败：", error);
+        res.status(500).json({ success: false, message: "取消择校标记失败" });
+    }
+});
+
+// ====================
 // 启动服务器
 // ====================
 // 默认只监听本机回环地址：公网访问统一走 nginx 反向代理，

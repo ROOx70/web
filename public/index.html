@@ -16,6 +16,7 @@
 <header class="header">
     <a class="logo home-logo" href="/index.html">在线答题系统</a>
     <div class="header-actions">
+        <a class="settings-link" href="/gaokao.html">高考冲刺</a>
         <a class="settings-link" href="/settings.html">设置</a>
         <button class="login-btn" id="adminLink" type="button" hidden onclick="location.href='/admin.html'">管理题库</button>
         <button class="login-btn" id="adminScoresLink" type="button" hidden onclick="location.href='/admin-scores.html'">查看成绩</button>
@@ -52,6 +53,7 @@
             <div class="dashboard-section-heading"><div><p class="eyebrow">QUICK ACCESS</p><h2 id="quickActionsTitle">快捷入口</h2></div></div>
             <div class="dashboard-actions">
                 <button class="dashboard-action-card is-primary" type="button" onclick="beginQuiz()"><span class="dashboard-action-icon" aria-hidden="true">▷</span><strong>开始练习</strong><small>选择科目和练习内容</small><span class="dashboard-action-arrow" aria-hidden="true">→</span></button>
+                <button class="dashboard-action-card" type="button" onclick="location.href='/gaokao.html'"><span class="dashboard-action-icon is-yellow" aria-hidden="true">✦</span><strong>高考冲刺</strong><small>打卡日历 · 任务清单 · 择校参考</small><span class="dashboard-action-arrow" aria-hidden="true">→</span></button>
                 <button class="dashboard-action-card" type="button" onclick="openUserPanel('wrong')"><span class="dashboard-action-icon is-pink" aria-hidden="true">↻</span><strong>复习错题</strong><small>回顾答错的题目</small><span class="dashboard-action-arrow" aria-hidden="true">→</span></button>
                 <button class="dashboard-action-card" type="button" onclick="openUserPanel('favorites')"><span class="dashboard-action-icon is-pink" aria-hidden="true">♡</span><strong>我的收藏</strong><small>整理想重点练习的题目</small><span class="dashboard-action-arrow" aria-hidden="true">→</span></button>
                 <button class="dashboard-action-card" type="button" onclick="openUserPanel('learning')"><span class="dashboard-action-icon is-blue" aria-hidden="true">◷</span><strong>学习分析</strong><small>查看薄弱科目和复习提醒</small><span class="dashboard-action-arrow" aria-hidden="true">→</span></button>
