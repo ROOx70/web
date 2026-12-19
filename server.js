@@ -366,18 +366,103 @@ async function requireAdmin(req, res, next) {
     }
 }
 
+function normalizeFillAnswer(value) {
+    let text = String(value ?? "").normalize("NFKC").toLowerCase();
+    text = text.replace(/[−–—﹣－]/g, "-");
+    text = text.replace(/[\s\u3000]+/g, "");
+    text = text.replace(/[，、,;；]/g, "");
+    text = text.replace(/[。.]+$/g, "");
+    text = text.replace(/[“”"'‘’]/g, "");
+    return text;
+}
+function parseAcceptedAnswers(value) {
+    let items = [];
+    if (Array.isArray(value)) items = value;
+    else if (typeof value === "string" && value.trim()) {
+        const trimmed = value.trim();
+        if (trimmed.startsWith("[")) {
+            try { const parsed = JSON.parse(trimmed); items = Array.isArray(parsed) ? parsed : []; } catch (_) { items = trimmed.split(/\r?\n/); }
+        } else items = trimmed.split(/\r?\n/);
+    }
+    const result = [];
+    for (const raw of items) {
+        const item = String(raw ?? "").trim();
+        if (!item || item.length > 1000 || result.includes(item)) continue;
+        result.push(item);
+    }
+    return result.slice(0, 30);
+}
+function questionKind(row) {
+    const stored = String(row.question_type || "").trim();
+    if (["choice", "true_false", "fill", "multi_choice"].includes(stored)) return stored;
+    return (String(row.option_c || "").trim() && String(row.option_d || "").trim()) ? "choice" : "true_false";
+}
+function normalizeChoiceLetters(value) {
+    return [...new Set(String(value ?? "").toUpperCase().replace(/[^A-D]/g, ""))].sort().join("");
+}
+function allowedChoiceLetters(row) {
+    return (String(row.option_c || "").trim() && String(row.option_d || "").trim()) ? "ABCD" : "AB";
+}
+function isQuestionAnswerCorrect(row, userAnswer) {
+    const type = questionKind(row);
+    const raw = userAnswer === null || userAnswer === undefined ? "" : String(userAnswer).trim();
+    if (type === "fill") {
+        if (!raw) return false;
+        const normalized = normalizeFillAnswer(raw);
+        return [row.answer, ...parseAcceptedAnswers(row.accepted_answers)].some((item) => normalizeFillAnswer(item) === normalized);
+    }
+    if (type === "multi_choice") {
+        const normalized = normalizeChoiceLetters(raw);
+        return normalized !== "" && normalized === normalizeChoiceLetters(row.answer);
+    }
+    return raw.toUpperCase() === String(row.answer || "").toUpperCase();
+}
+
 function validateQuestion(body) {
     const question = String(body.question || "").trim();
     const options = ["option_a", "option_b", "option_c", "option_d"].map(key => String(body[key] || "").trim());
-    const answer = String(body.answer || "").toUpperCase();
     const subjectId = Number(body.subject_id);
     const topicId = body.topic_id === "" || body.topic_id === null || body.topic_id === undefined ? null : Number(body.topic_id);
     const hasC = Boolean(options[2]);
     const hasD = Boolean(options[3]);
-    const isTrueFalse = !hasC && !hasD;
-    if (!question || !options[0] || !options[1] || hasC !== hasD || !(isTrueFalse ? ["A", "B"] : ["A", "B", "C", "D"]).includes(answer) || !Number.isInteger(subjectId) || subjectId < 1) return null;
+    const rawType = String(body.question_type || "").trim().toLowerCase();
+    let type;
+    if (rawType === "choice" || rawType === "single") type = "choice";
+    else if (rawType === "multi_choice" || rawType === "multi") type = "multi_choice";
+    else if (rawType === "true_false" || rawType === "judge" || rawType === "boolean") type = "true_false";
+    else if (rawType === "fill" || rawType === "fill_blank") type = "fill";
+    else if (rawType === "") type = (hasC || hasD) ? "choice" : "true_false";
+    else return null;
+    if (!question || !Number.isInteger(subjectId) || subjectId < 1) return null;
     if (topicId !== null && (!Number.isInteger(topicId) || topicId < 1)) return null;
-    return { question, option_a: options[0], option_b: options[1], option_c: options[2], option_d: options[3], answer, explanation: String(body.explanation || "").trim(), subject_id: subjectId, topic_id: topicId };
+    const explanation = String(body.explanation || "").trim();
+    if (type === "fill") {
+        const answer = String(body.answer ?? "").trim();
+        if (!answer || answer.length > 1000) return null;
+        const canonical = normalizeFillAnswer(answer);
+        const extras = parseAcceptedAnswers(body.accepted_answers).filter((item) => normalizeFillAnswer(item) !== canonical);
+        const accepted = [answer, ...extras].slice(0, 30);
+        return { question_type: "fill", question, option_a: "", option_b: "", option_c: "", option_d: "", answer, accepted_answers: JSON.stringify(accepted), explanation, subject_id: subjectId, topic_id: topicId };
+    }
+    if (type === "multi_choice") {
+        if (!options[0] || !options[1] || hasC !== hasD) return null;
+        const cleaned = String(body.answer || "").toUpperCase().replace(/[\s,，、;；]+/g, "");
+        if (!cleaned || !/^[A-D]+$/.test(cleaned)) return null;
+        const allowed = hasC ? "ABCD" : "AB";
+        if ([...cleaned].some((letter) => !allowed.includes(letter))) return null;
+        const answer = [...new Set(cleaned)].sort().join("");
+        if (answer.length < 2) return null;
+        return { question_type: "multi_choice", question, option_a: options[0], option_b: options[1], option_c: options[2], option_d: options[3], answer, accepted_answers: null, explanation, subject_id: subjectId, topic_id: topicId };
+    }
+    const answer = String(body.answer || "").toUpperCase();
+    if (!options[0] || !options[1] || hasC !== hasD) return null;
+    if (type === "true_false") {
+        if (hasC || hasD || !["A", "B"].includes(answer)) return null;
+    } else {
+        const allowed = hasC ? ["A", "B", "C", "D"] : ["A", "B"];
+        if (!allowed.includes(answer)) return null;
+    }
+    return { question_type: type, question, option_a: options[0], option_b: options[1], option_c: options[2], option_d: options[3], answer, accepted_answers: null, explanation, subject_id: subjectId, topic_id: topicId };
 }
 
 app.get("/api/admin/subjects/:id/quiz-settings", requireAdmin, async (req, res) => {
@@ -765,7 +850,7 @@ app.get("/api/questions", async (req, res) => {
 
         const favoritesOnly = req.query.favorites === "1";
         const subjectId = req.query.subject_id ? Number(req.query.subject_id) : null;
-        const questionType = ["choice", "true_false"].includes(String(req.query.type || "")) ? String(req.query.type) : "all";
+        const questionType = ["choice", "true_false", "fill", "multi_choice"].includes(String(req.query.type || "")) ? String(req.query.type) : "all";
         const requestedCount = Number(req.query.count);
         const requestedLimit = Number.isInteger(requestedCount) && requestedCount > 0 ? Math.min(requestedCount, 1000) : null;
         if (!favoritesOnly && subjectId === null) return res.status(400).json({ success: false, message: "请选择科目" });
@@ -796,21 +881,23 @@ app.get("/api/questions", async (req, res) => {
         filters.push("is_active = 1");
         if (subjectId !== null) { filters.push("subject_id = ?"); filterParams.push(subjectId); }
         if (topicId !== null) { filters.push("topic_id = ?"); filterParams.push(topicId); }
-        if (questionType === "choice") filters.push("option_c IS NOT NULL AND TRIM(option_c) <> '' AND option_d IS NOT NULL AND TRIM(option_d) <> ''");
-        if (questionType === "true_false") filters.push("(option_c IS NULL OR TRIM(option_c) = '') AND (option_d IS NULL OR TRIM(option_d) = '')");
+        if (questionType === "choice") filters.push("question_type = 'choice'");
+        if (questionType === "true_false") filters.push("question_type = 'true_false'");
+        if (questionType === "fill") filters.push("question_type = 'fill'");
+        if (questionType === "multi_choice") filters.push("question_type = 'multi_choice'");
         if (favoritesOnly) filters.push("EXISTS (SELECT 1 FROM user_favorites f WHERE f.user_id = ? AND f.question_id = questions.id)");
         if (favoritesOnly) filterParams.push(req.session.user.id);
         const subjectFilter = filters.length ? `WHERE ${filters.join(" AND ")}` : "";
         const limit = requestedLimit || Math.min(Math.max(questionCount, 1), 1000);
         if (favoritesOnly) {
             [questions] = await db.query(
-                `SELECT id, question, option_a, option_b, option_c, option_d, 1 AS is_favorite
+                `SELECT id, question, option_a, option_b, option_c, option_d, question_type, 1 AS is_favorite
                  FROM questions ${subjectFilter} ORDER BY ${orderMode === "random" ? "RAND()" : "id ASC"}${requestedLimit ? ` LIMIT ${limit}` : ""}`,
                 filterParams
             );
         } else if (mode === "all" && !requestedLimit) {
             [questions] = await db.query(
-                `SELECT id, question, option_a, option_b, option_c, option_d
+                `SELECT id, question, option_a, option_b, option_c, option_d, question_type
                  FROM questions ${subjectFilter} ORDER BY ${orderMode === "random" ? "RAND()" : "id ASC"}`,
                 filterParams
             );
@@ -819,7 +906,7 @@ app.get("/api/questions", async (req, res) => {
             const selectedParams = [subjectId];
             if (topicId !== null) { selectedFilters.push("q.topic_id = ?"); selectedParams.push(topicId); }
             [questions] = await db.query(
-                `SELECT q.id, q.question, q.option_a, q.option_b, q.option_c, q.option_d
+                `SELECT q.id, q.question, q.option_a, q.option_b, q.option_c, q.option_d, q.question_type
                  FROM subject_quiz_questions selected
                  JOIN questions q ON q.id = selected.question_id AND q.subject_id = selected.subject_id
                  WHERE ${selectedFilters.join(" AND ")} ORDER BY ${orderMode === "random" ? "RAND()" : "q.id ASC"}`,
@@ -828,14 +915,14 @@ app.get("/api/questions", async (req, res) => {
         } else {
             if (orderMode === "random") {
                 [questions] = await db.query(
-                    `SELECT id, question, option_a, option_b, option_c, option_d
+                    `SELECT id, question, option_a, option_b, option_c, option_d, question_type
                      FROM questions ${subjectFilter} ORDER BY RAND() LIMIT ${limit}`,
                     filterParams
                 );
             } else {
                 [questions] = await db.query(
-                    `SELECT id, question, option_a, option_b, option_c, option_d FROM (
-                         SELECT id, question, option_a, option_b, option_c, option_d
+                    `SELECT id, question, option_a, option_b, option_c, option_d, question_type FROM (
+                         SELECT id, question, option_a, option_b, option_c, option_d, question_type
                          FROM questions ${subjectFilter} ORDER BY RAND() LIMIT ${limit}
                      ) AS sampled_questions ORDER BY id ASC`,
                     filterParams
@@ -869,7 +956,7 @@ app.get("/api/favorites", requireLogin, async (req, res) => {
     try {
         const [rows] = await db.query(
             `SELECT q.id AS question_id, q.subject_id, s.name AS subject_name, q.topic_id, t.name AS topic_name,
-                    q.question, q.option_a, q.option_b, q.option_c, q.option_d, q.explanation, f.created_at
+                    q.question, q.option_a, q.option_b, q.option_c, q.option_d, q.question_type, q.explanation, f.created_at
              FROM user_favorites f JOIN questions q ON q.id = f.question_id
              JOIN subjects s ON s.id = q.subject_id LEFT JOIN topics t ON t.id = q.topic_id
              WHERE f.user_id = ? AND q.is_active = 1 ORDER BY f.created_at DESC`,
@@ -897,14 +984,33 @@ app.post("/api/questions/:questionId/check", async (req, res) => {
     if (!req.session.user) return res.status(401).json({ success: false, message: "请先登录" });
     try {
         const questionId = Number(req.params.questionId);
-        const answer = String(req.body.answer || "").toUpperCase();
-        if (!Number.isInteger(questionId) || questionId < 1 || !["A", "B", "C", "D"].includes(answer)) {
-            return res.status(400).json({ success: false, message: "题目编号或答案无效" });
+        const rawAnswer = req.body.answer === null || req.body.answer === undefined ? "" : String(req.body.answer).trim().slice(0, 1000);
+        if (!Number.isInteger(questionId) || questionId < 1) {
+            return res.status(400).json({ success: false, message: "题目编号无效" });
         }
-        const [rows] = await db.query("SELECT answer, option_c, option_d FROM questions WHERE id = ? LIMIT 1", [questionId]);
+        const [rows] = await db.query("SELECT answer, option_c, option_d, question_type, accepted_answers FROM questions WHERE id = ? LIMIT 1", [questionId]);
         if (!rows.length) return res.status(404).json({ success: false, message: "题目不存在" });
-        if ((answer === "C" && !String(rows[0].option_c || "").trim()) || (answer === "D" && !String(rows[0].option_d || "").trim())) return res.status(400).json({ success: false, message: "该题没有此选项" });
-        const isCorrect = answer === String(rows[0].answer).toUpperCase();
+        const row = rows[0];
+        const type = questionKind(row);
+        let answer;
+        if (type === "fill") {
+            if (!rawAnswer) return res.status(400).json({ success: false, message: "请填写答案" });
+            answer = rawAnswer;
+        } else if (type === "multi_choice") {
+            const cleaned = rawAnswer.toUpperCase().replace(/[\s,，、;；]+/g, "");
+            if (!cleaned || !/^[A-D]+$/.test(cleaned)) return res.status(400).json({ success: false, message: "多选答案格式无效" });
+            const allowed = allowedChoiceLetters(row);
+            if ([...cleaned].some((letter) => !allowed.includes(letter))) return res.status(400).json({ success: false, message: "该题没有此选项" });
+            answer = normalizeChoiceLetters(cleaned);
+            if (answer.length < 2) return res.status(400).json({ success: false, message: "多选题请至少选择两个选项" });
+        } else {
+            answer = rawAnswer.toUpperCase();
+            if (!["A", "B", "C", "D"].includes(answer)) {
+                return res.status(400).json({ success: false, message: "题目编号或答案无效" });
+            }
+            if ((answer === "C" && !String(row.option_c || "").trim()) || (answer === "D" && !String(row.option_d || "").trim())) return res.status(400).json({ success: false, message: "该题没有此选项" });
+        }
+        const isCorrect = isQuestionAnswerCorrect(row, answer);
         if (!isCorrect) {
             await db.query(
                 `INSERT INTO user_wrong_answers (user_id, question_id, user_answer) VALUES (?, ?, ?)
@@ -920,7 +1026,7 @@ app.post("/api/questions/:questionId/check", async (req, res) => {
         } else {
             await db.query("UPDATE user_question_progress SET attempt_count = attempt_count + 1, correct_count = correct_count + 1, last_attempt_at = NOW(), updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND question_id = ?", [req.session.user.id, questionId]);
         }
-        res.json({ success: true, is_correct: isCorrect });
+        res.json({ success: true, is_correct: isCorrect, correct_answer: row.answer });
     } catch (error) {
         console.error("检查答案失败：", error);
         res.status(500).json({ success: false, message: "检查答案失败" });
@@ -976,8 +1082,8 @@ app.post("/api/submit-exam", requireLogin, async (req, res) => {
             }
             if (submittedAnswers.has(questionId)) continue;
             const rawAnswer = item.answer ?? item.user_answer;
-            const letter = rawAnswer === null || rawAnswer === undefined ? "" : String(rawAnswer).trim().slice(0, 4).toUpperCase();
-            submittedAnswers.set(questionId, ["A", "B", "C", "D"].includes(letter) ? letter : null);
+            const trimmed = rawAnswer === null || rawAnswer === undefined ? "" : String(rawAnswer).trim().slice(0, 1000);
+            submittedAnswers.set(questionId, trimmed === "" ? null : trimmed);
         }
 
         // 获取本次提交涉及的所有题目
@@ -992,7 +1098,11 @@ app.post("/api/submit-exam", requireLogin, async (req, res) => {
             `
             SELECT
                 id,
-                answer
+                answer,
+                option_c,
+                option_d,
+                question_type,
+                accepted_answers
             FROM questions
             WHERE id IN (${placeholders})
             `,
@@ -1008,7 +1118,7 @@ app.post("/api/submit-exam", requireLogin, async (req, res) => {
         }
 
         // 创建正确答案映射
-        const answerMap = new Map(questions.map(question => [Number(question.id), question.answer]));
+        const answerMap = new Map(questions.map(question => [Number(question.id), question]));
 
         // 开始判分
         let correctCount = 0;
@@ -1017,11 +1127,12 @@ app.post("/api/submit-exam", requireLogin, async (req, res) => {
 
         for (const questionId of questionIds) {
             if (!answerMap.has(questionId)) continue;
-            const userAnswer = submittedAnswers.get(questionId);
-            const correctAnswer = answerMap.get(questionId);
-            const isCorrect =
-                userAnswer !== null &&
-                String(userAnswer) === String(correctAnswer).toUpperCase();
+            const question = answerMap.get(questionId);
+            const correctAnswer = question.answer;
+            const rawUserAnswer = submittedAnswers.get(questionId);
+            const kind = questionKind(question);
+            const userAnswer = rawUserAnswer === null ? null : (kind === "fill" ? rawUserAnswer : (kind === "multi_choice" ? normalizeChoiceLetters(rawUserAnswer) : String(rawUserAnswer).toUpperCase()));
+            const isCorrect = userAnswer !== null && isQuestionAnswerCorrect(question, userAnswer);
 
             if (isCorrect) {
                 correctCount++;
@@ -1172,7 +1283,7 @@ app.get("/api/exams/:examId", requireLogin, async (req, res) => {
         }
         const [details] = await db.query(
             `SELECT ar.question_id, q.question, q.option_a, q.option_b,
-                    q.option_c, q.option_d, q.explanation,
+                    q.option_c, q.option_d, q.question_type, q.explanation,
                     ar.user_answer, ar.correct_answer, ar.is_correct
              FROM answer_records ar
              JOIN questions q ON q.id = ar.question_id
@@ -1236,13 +1347,13 @@ app.get("/api/wrong-answers", requireLogin, async (req, res) => {
         const [wrongAnswers] = await db.query(
             `SELECT wrong_rows.exam_id, wrong_rows.exam_date, wrong_rows.question_id,
                     wrong_rows.question, wrong_rows.option_a, wrong_rows.option_b,
-                    wrong_rows.option_c, wrong_rows.option_d, wrong_rows.explanation,
+                    wrong_rows.option_c, wrong_rows.option_d, wrong_rows.question_type, wrong_rows.explanation,
                     wrong_rows.user_answer, wrong_rows.correct_answer,
                     COALESCE(progress.review_count, 0) AS review_count, progress.next_review_at,
                     CASE WHEN progress.next_review_at IS NULL OR progress.next_review_at <= NOW() THEN 1 ELSE 0 END AS review_due
              FROM (
                  SELECT ar.exam_id, er.created_at AS exam_date, ar.question_id, q.question,
-                        q.option_a, q.option_b, q.option_c, q.option_d, q.explanation,
+                        q.option_a, q.option_b, q.option_c, q.option_d, q.question_type, q.explanation,
                         ar.user_answer, ar.correct_answer, ar.id AS record_id
                  FROM answer_records ar
                  JOIN exam_records er ON er.id = ar.exam_id
@@ -1250,7 +1361,7 @@ app.get("/api/wrong-answers", requireLogin, async (req, res) => {
                  WHERE er.user_id = ? AND ar.is_correct = 0
                  UNION ALL
                  SELECT NULL AS exam_id, wa.created_at AS exam_date, wa.question_id, q.question,
-                        q.option_a, q.option_b, q.option_c, q.option_d, q.explanation,
+                        q.option_a, q.option_b, q.option_c, q.option_d, q.question_type, q.explanation,
                         wa.user_answer, q.answer AS correct_answer, wa.id AS record_id
                  FROM user_wrong_answers wa
                  JOIN questions q ON q.id = wa.question_id
@@ -1278,12 +1389,12 @@ app.get("/api/wrong-answers", requireLogin, async (req, res) => {
 app.post("/api/wrong-answers/:questionId/practice", requireLogin, async (req, res) => {
     try {
         const questionId = Number(req.params.questionId);
-        const answer = String(req.body.answer || "").toUpperCase();
-        if (!Number.isInteger(questionId) || questionId < 1 || !["A", "B", "C", "D"].includes(answer)) {
-            return res.status(400).json({ success: false, message: "题目编号或答案无效" });
+        const rawAnswer = req.body.answer === null || req.body.answer === undefined ? "" : String(req.body.answer).trim().slice(0, 1000);
+        if (!Number.isInteger(questionId) || questionId < 1) {
+            return res.status(400).json({ success: false, message: "题目编号无效" });
         }
         const [rows] = await db.query(
-            `SELECT q.answer, q.option_c, q.option_d FROM questions q
+            `SELECT q.answer, q.option_c, q.option_d, q.question_type, q.accepted_answers FROM questions q
              WHERE q.id = ? AND EXISTS (
                  SELECT 1 FROM answer_records ar
                  JOIN exam_records er ON er.id = ar.exam_id
@@ -1295,8 +1406,25 @@ app.post("/api/wrong-answers/:questionId/practice", requireLogin, async (req, re
             [questionId, req.session.user.id, req.session.user.id]
         );
         if (!rows.length) return res.status(404).json({ success: false, message: "题目不存在" });
-        if ((answer === "C" && !String(rows[0].option_c || "").trim()) || (answer === "D" && !String(rows[0].option_d || "").trim())) return res.status(400).json({ success: false, message: "该题没有此选项" });
-        const isCorrect = answer === String(rows[0].answer).toUpperCase();
+        const row = rows[0];
+        const kind = questionKind(row);
+        let answer;
+        if (kind === "fill") {
+            if (!rawAnswer) return res.status(400).json({ success: false, message: "请填写答案" });
+            answer = rawAnswer;
+        } else if (kind === "multi_choice") {
+            const cleaned = rawAnswer.toUpperCase().replace(/[\s,，、;；]+/g, "");
+            if (!cleaned || !/^[A-D]+$/.test(cleaned)) return res.status(400).json({ success: false, message: "多选答案格式无效" });
+            const allowed = allowedChoiceLetters(row);
+            if ([...cleaned].some((letter) => !allowed.includes(letter))) return res.status(400).json({ success: false, message: "该题没有此选项" });
+            answer = normalizeChoiceLetters(cleaned);
+            if (answer.length < 2) return res.status(400).json({ success: false, message: "多选题请至少选择两个选项" });
+        } else {
+            answer = rawAnswer.toUpperCase();
+            if (!["A", "B", "C", "D"].includes(answer)) return res.status(400).json({ success: false, message: "题目编号或答案无效" });
+            if ((answer === "C" && !String(row.option_c || "").trim()) || (answer === "D" && !String(row.option_d || "").trim())) return res.status(400).json({ success: false, message: "该题没有此选项" });
+        }
+        const isCorrect = isQuestionAnswerCorrect(row, answer);
         // 错题本口径：答对一次即标记掌握并移出错题本；之后再次答错会由判题接口重新加回。
         const reviewCount = isCorrect ? 3 : 0;
         const mastered = isCorrect;
@@ -1312,7 +1440,7 @@ app.post("/api/wrong-answers/:questionId/practice", requireLogin, async (req, re
                  updated_at = CURRENT_TIMESTAMP`,
             [req.session.user.id, questionId, mastered ? 1 : 0, isCorrect ? 1 : 0, nextReviewAt, reviewCount]
         );
-        res.json({ success: true, is_correct: isCorrect, review_count: reviewCount, mastered, next_review_at: nextReviewAt });
+        res.json({ success: true, is_correct: isCorrect, correct_answer: row.answer, review_count: reviewCount, mastered, next_review_at: nextReviewAt });
     } catch (error) {
         console.error("提交错题练习失败：", error);
         res.status(500).json({ success: false, message: "练习结果保存失败，请确认数据库迁移已执行" });
@@ -1391,8 +1519,9 @@ app.post("/api/user/backup/restore", requireLogin, async (req, res) => {
         connection = await db.getConnection(); await connection.beginTransaction();
         for (const questionId of favorites) await connection.query("INSERT IGNORE INTO user_favorites (user_id, question_id) SELECT ?, id FROM questions WHERE id = ? AND is_active = 1", [userId, questionId]);
         for (const row of wrongAnswers) {
-            const answer = String(row.user_answer || "A").toUpperCase();
-            if (["A", "B", "C", "D"].includes(answer)) await connection.query("INSERT IGNORE INTO user_wrong_answers (user_id, question_id, user_answer) SELECT ?, id, ? FROM questions WHERE id = ?", [userId, answer, Number(row.question_id)]);
+            let answer = String(row.user_answer ?? "").trim().slice(0, 1000) || "A";
+            if (answer.length === 1) answer = answer.toUpperCase();
+            await connection.query("INSERT IGNORE INTO user_wrong_answers (user_id, question_id, user_answer) SELECT ?, id, ? FROM questions WHERE id = ?", [userId, answer, Number(row.question_id)]);
         }
         for (const row of progress) {
             const questionId = Number(row.question_id), attempts = Math.min(Math.max(Number(row.attempt_count) || 0, 0), 1000000);
@@ -1722,7 +1851,7 @@ app.get("/api/admin/question-bank/backup", requireAdmin, async (_req, res) => {
         const [subjects] = await db.query("SELECT id, name, description FROM subjects ORDER BY id");
         const [topics] = await db.query("SELECT t.id, s.name AS subject_name, t.name, t.description, t.sort_order FROM topics t JOIN subjects s ON s.id = t.subject_id ORDER BY t.subject_id, t.sort_order, t.id");
         const [questions] = await db.query(
-            `SELECT s.name AS subject_name, t.name AS topic_name, q.question, q.option_a, q.option_b, q.option_c, q.option_d, q.answer, q.explanation, q.is_active
+            `SELECT s.name AS subject_name, t.name AS topic_name, q.question, q.option_a, q.option_b, q.option_c, q.option_d, q.answer, q.question_type, q.accepted_answers, q.explanation, q.is_active
              FROM questions q JOIN subjects s ON s.id = q.subject_id LEFT JOIN topics t ON t.id = q.topic_id ORDER BY q.id`
         );
         const [quizSettings] = await db.query("SELECT s.name AS subject_name, cfg.selection_mode, cfg.question_count FROM subject_quiz_settings cfg JOIN subjects s ON s.id = cfg.subject_id ORDER BY s.id");
@@ -1762,7 +1891,7 @@ app.post("/api/admin/question-bank/restore", requireAdmin, async (req, res) => {
             if (!q) throw new Error("题库备份中包含无效题目：" + String(row.question || "（题干为空）").slice(0, 60));
             const [existing] = await connection.query("SELECT id FROM questions WHERE subject_id = ? AND question = ? LIMIT 1", [subjectId, q.question]);
             if (existing.length) { skipped++; continue; }
-            await connection.query("INSERT INTO questions (subject_id, topic_id, question, option_a, option_b, option_c, option_d, answer, explanation, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [q.subject_id, q.topic_id, q.question, q.option_a, q.option_b, q.option_c, q.option_d, q.answer, q.explanation, Number(row.is_active) === 0 ? 0 : 1]);
+            await connection.query("INSERT INTO questions (subject_id, topic_id, question, option_a, option_b, option_c, option_d, answer, question_type, accepted_answers, explanation, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [q.subject_id, q.topic_id, q.question, q.option_a, q.option_b, q.option_c, q.option_d, q.answer, q.question_type, q.accepted_answers, q.explanation, Number(row.is_active) === 0 ? 0 : 1]);
             imported++;
         }
         for (const setting of backup.quiz_settings || []) {
@@ -1805,7 +1934,7 @@ app.post("/api/admin/questions/import", requireAdmin, async (req, res) => {
         for (const q of questions) {
             const [existing] = await connection.query("SELECT id FROM questions WHERE subject_id = ? AND question = ? LIMIT 1", [subjectId, q.question]);
             if (existing.length) { skipped++; continue; }
-            await connection.query("INSERT INTO questions (subject_id, topic_id, question, option_a, option_b, option_c, option_d, answer, explanation) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", [q.subject_id, q.topic_id, q.question, q.option_a, q.option_b, q.option_c, q.option_d, q.answer, q.explanation]);
+            await connection.query("INSERT INTO questions (subject_id, topic_id, question, option_a, option_b, option_c, option_d, answer, question_type, accepted_answers, explanation) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [q.subject_id, q.topic_id, q.question, q.option_a, q.option_b, q.option_c, q.option_d, q.answer, q.question_type, q.accepted_answers, q.explanation]);
             imported++;
         }
         await connection.commit(); res.json({ success: true, imported, skipped, message: `导入完成：新增 ${imported} 道题，跳过重复题目 ${skipped} 道` });
@@ -1834,7 +1963,7 @@ app.get("/api/admin/questions", requireAdmin, async (req, res) => {
         const where = conditions.length ? "WHERE " + conditions.join(" AND ") : "";
         const [countRows] = await db.query("SELECT COUNT(*) AS total FROM questions q " + where, params);
         const [rows] = await db.query(
-            "SELECT q.id, q.subject_id, q.topic_id, t.name AS topic_name, q.question, q.option_a, q.option_b, q.option_c, q.option_d, q.answer, q.explanation, q.is_active " +
+            "SELECT q.id, q.subject_id, q.topic_id, t.name AS topic_name, q.question, q.option_a, q.option_b, q.option_c, q.option_d, q.answer, q.question_type, q.accepted_answers, q.explanation, q.is_active " +
             "FROM questions q LEFT JOIN topics t ON t.id = q.topic_id " + where + " ORDER BY q.id DESC LIMIT ? OFFSET ?",
             [...params, limit, offset]
         );
@@ -1909,7 +2038,7 @@ app.post("/api/admin/questions", requireAdmin, async (req, res) => {
         const [subject] = await db.query("SELECT id FROM subjects WHERE id = ?", [q.subject_id]);
         if (!subject.length) return res.status(400).json({ success: false, message: "所选科目不存在" });
         if (q.topic_id !== null) { const [topic] = await db.query("SELECT id FROM topics WHERE id = ? AND subject_id = ?", [q.topic_id, q.subject_id]); if (!topic.length) return res.status(400).json({ success: false, message: "所选目录不属于当前科目" }); }
-        const [result] = await db.query("INSERT INTO questions (subject_id, topic_id, question, option_a, option_b, option_c, option_d, answer, explanation) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", [q.subject_id,q.topic_id,q.question,q.option_a,q.option_b,q.option_c,q.option_d,q.answer,q.explanation]);
+        const [result] = await db.query("INSERT INTO questions (subject_id, topic_id, question, option_a, option_b, option_c, option_d, answer, question_type, accepted_answers, explanation) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [q.subject_id,q.topic_id,q.question,q.option_a,q.option_b,q.option_c,q.option_d,q.answer,q.question_type,q.accepted_answers,q.explanation]);
         res.status(201).json({ success: true, id: result.insertId });
     } catch (error) { console.error("管理员新增题目失败：", error); res.status(500).json({ success: false, message: "新增题目失败" }); }
 });
@@ -1920,7 +2049,7 @@ app.put("/api/admin/questions/:id", requireAdmin, async (req, res) => {
         const [subject] = await db.query("SELECT id FROM subjects WHERE id = ?", [q.subject_id]);
         if (!subject.length) return res.status(400).json({ success: false, message: "所选科目不存在" });
         if (q.topic_id !== null) { const [topic] = await db.query("SELECT id FROM topics WHERE id = ? AND subject_id = ?", [q.topic_id, q.subject_id]); if (!topic.length) return res.status(400).json({ success: false, message: "所选目录不属于当前科目" }); }
-        const [result] = await db.query("UPDATE questions SET subject_id=?, topic_id=?, question=?, option_a=?, option_b=?, option_c=?, option_d=?, answer=?, explanation=? WHERE id=?", [q.subject_id,q.topic_id,q.question,q.option_a,q.option_b,q.option_c,q.option_d,q.answer,q.explanation,id]);
+        const [result] = await db.query("UPDATE questions SET subject_id=?, topic_id=?, question=?, option_a=?, option_b=?, option_c=?, option_d=?, answer=?, question_type=?, accepted_answers=?, explanation=? WHERE id=?", [q.subject_id,q.topic_id,q.question,q.option_a,q.option_b,q.option_c,q.option_d,q.answer,q.question_type,q.accepted_answers,q.explanation,id]);
         if (!result.affectedRows) return res.status(404).json({ success: false, message: "题目不存在" });
         await db.query("DELETE FROM subject_quiz_questions WHERE question_id = ? AND subject_id <> ?", [id, q.subject_id]);
         res.json({ success: true });

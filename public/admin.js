@@ -412,16 +412,18 @@
             const title = document.createElement("h3");
             title.className = "question-title";
             title.textContent = `#${item.id} ${item.question}`;
+            const itemKind = item.question_type || ((String(item.option_c || "").trim() && String(item.option_d || "").trim()) ? "choice" : "true_false");
             const options = document.createElement("p");
             options.className = "question-options";
-            options.textContent = ["A", "B", "C", "D"].map((letter) => {
+            const optionLines = ["A", "B", "C", "D"].map((letter) => {
                 const text = item[`option_${letter.toLowerCase()}`];
                 return text ? `${letter}. ${text}` : "";
-            }).filter(Boolean).join("　");
+            }).filter(Boolean);
+            options.textContent = itemKind === "fill" ? "填空题 · 在输入框中填写答案" : optionLines.join("　");
             const meta = document.createElement("div");
             meta.className = "question-meta";
             const subject = state.subjects.find((entry) => Number(entry.id) === Number(item.subject_id));
-            meta.append(tag(subject?.name || "未知科目"), tag(item.topic_name || "未分类"), tag(`答案 ${item.answer}`, "tag-answer"));
+            meta.append(tag(subject?.name || "未知科目"), tag(item.topic_name || "未分类"), tag(itemKind === "fill" ? "填空题" : itemKind === "multi_choice" ? "多选题" : itemKind === "true_false" ? "判断题" : "单选题"), tag(`答案 ${item.answer}`, "tag-answer"));
             if (!Number(item.is_active)) meta.appendChild(tag("已归档", "tag-archived"));
             body.append(title, options, meta);
 
@@ -605,6 +607,29 @@
         } catch (error) { announce(error.message); }
     }
 
+    function syncQuestionTypeFields() {
+        const type = $("questionType").value;
+        const isFill = type === "fill";
+        ["A", "B", "C", "D"].forEach((letter) => {
+            const input = $("option" + letter);
+            const label = input.closest("label");
+            if (label) label.hidden = isFill || (type === "true_false" && (letter === "C" || letter === "D"));
+            input.required = !isFill && (letter === "A" || letter === "B");
+        });
+        $("answer").closest("label").hidden = isFill || type === "multi_choice";
+        $("multiAnswerGroup").hidden = type !== "multi_choice";
+        $("fillAnswerGroup").hidden = !isFill;
+        $("acceptedAnswerGroup").hidden = !isFill;
+        const previous = $("answer").value;
+        const letters = type === "true_false" ? ["A", "B"] : ["A", "B", "C", "D"];
+        $("answer").replaceChildren(...letters.map((letter) => {
+            const option = document.createElement("option"); option.value = letter; option.textContent = letter; return option;
+        }));
+        $("answer").value = letters.includes(previous) ? previous : "A";
+        $("questionAnswerText").required = isFill;
+        $("multiAnswer").required = type === "multi_choice";
+    }
+
     async function openQuestionDialog(item) {
         if (!state.subjects.length) {
             announce("请先创建科目，再添加题目。");
@@ -620,6 +645,8 @@
         const subjectId = item ? String(item.subject_id) : ($("subjectFilter").value || String(state.subjects[0].id));
         $("questionSubject").value = subjectId;
         await loadQuestionTopicOptions(subjectId);
+        const itemKind = item ? (item.question_type || ((String(item.option_c || "").trim() && String(item.option_d || "").trim()) ? "choice" : "true_false")) : "choice";
+        $("questionType").value = itemKind;
         if (item) {
             $("questionTopic").value = item.topic_id ? String(item.topic_id) : "";
             $("questionText").value = item.question || "";
@@ -627,9 +654,19 @@
             $("optionB").value = item.option_b || "";
             $("optionC").value = item.option_c || "";
             $("optionD").value = item.option_d || "";
-            $("answer").value = item.answer || "A";
+            $("questionAnswerText").value = itemKind === "fill" ? (item.answer || "") : "";
+            $("multiAnswer").value = itemKind === "multi_choice" ? (item.answer || "") : "";
+            let accepted = [];
+            if (item.accepted_answers) {
+                try { const parsed = JSON.parse(item.accepted_answers); if (Array.isArray(parsed)) accepted = parsed; }
+                catch (_) { accepted = String(item.accepted_answers).split(/\r?\n/); }
+            }
+            accepted = accepted.map((value) => String(value).trim()).filter((value) => value && value !== String(item.answer || "").trim());
+            $("questionAcceptedAnswers").value = accepted.join("\n");
             $("explanation").value = item.explanation || "";
         }
+        syncQuestionTypeFields();
+        if (item && itemKind !== "fill" && itemKind !== "multi_choice") $("answer").value = ["A", "B", "C", "D"].includes(String(item.answer || "").toUpperCase()) ? String(item.answer).toUpperCase() : "A";
         dialog.showModal();
         $("questionText").focus();
     }
@@ -644,20 +681,29 @@
         $("questionTopic").value = "";
         loadQuestionTopicOptions($("questionSubject").value);
     });
+    $("questionType").addEventListener("change", syncQuestionTypeFields);
     $("questionForm").addEventListener("submit", async (event) => {
         event.preventDefault();
         const id = $("questionId").value;
+        const type = $("questionType").value;
         const body = {
             subject_id: $("questionSubject").value,
             topic_id: $("questionTopic").value || null,
             question: $("questionText").value,
-            option_a: $("optionA").value,
-            option_b: $("optionB").value,
-            option_c: $("optionC").value,
-            option_d: $("optionD").value,
-            answer: $("answer").value,
+            question_type: type,
             explanation: $("explanation").value
         };
+        if (type === "fill") {
+            body.option_a = ""; body.option_b = ""; body.option_c = ""; body.option_d = "";
+            body.answer = $("questionAnswerText").value.trim();
+            body.accepted_answers = $("questionAcceptedAnswers").value.split(/\r?\n/).map((value) => value.trim()).filter(Boolean);
+        } else {
+            body.option_a = $("optionA").value;
+            body.option_b = $("optionB").value;
+            body.option_c = type === "true_false" ? "" : $("optionC").value;
+            body.option_d = type === "true_false" ? "" : $("optionD").value;
+            body.answer = type === "multi_choice" ? $("multiAnswer").value : $("answer").value;
+        }
         try {
             await api(id ? `/api/admin/questions/${id}` : "/api/admin/questions", {
                 method: id ? "PUT" : "POST",

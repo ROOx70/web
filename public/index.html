@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#f2f8ff">
     <title>在线答题系统</title>
         <script src="/theme-boot.js"></script>
-    <link rel="stylesheet" href="/index.css?v=20261220">
+    <link rel="stylesheet" href="/index.css?v=20261220b">
     <link rel="stylesheet" href="/styles/color-themes.css">
     <link rel="stylesheet" href="/styles/app-shell.css?v=20261214">
     <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=1">
@@ -366,16 +366,49 @@ function renderPracticeQuestion(){
     const options=document.getElementById("practiceOptions");options.replaceChildren();options.hidden=false;
     document.getElementById("practiceQuestion").hidden=false;
     const next=document.getElementById("practiceNext");next.disabled=true;next.hidden=false;next.textContent=practiceIndex===practiceSessionQuestions.length-1?"完成练习":"下一题";
-    for(const letter of ["A","B","C","D"]){
-        if(!String(optionText(item,letter)).trim())continue;
-        const button=document.createElement("button");button.type="button";button.className="practice-option";
-        button.textContent=`${letter}. ${optionText(item,letter)}`;// Rule #10: keep the answer key separate from its visible label.
-        button.dataset.answer=letter;
-        button.addEventListener("click",()=>answerPracticeQuestion(letter,button));
-        options.appendChild(button);
+    if(item.question_type==="fill"){
+        options.classList.add("fill-mode");
+        const wrap=document.createElement("div");wrap.className="fill-answer-box";
+        const label=document.createElement("label");label.className="fill-answer-label";label.htmlFor="practiceFillInput";label.textContent="请填写答案";
+        const input=document.createElement("input");input.type="text";input.id="practiceFillInput";input.className="fill-answer-input";input.autocomplete="off";input.spellcheck=false;input.maxLength=1000;input.placeholder="在这里输入答案";
+        const submit=document.createElement("button");submit.type="button";submit.id="practiceFillBtn";submit.className="fill-submit-btn";submit.textContent="提交答案";submit.disabled=true;
+        input.addEventListener("input",()=>{submit.disabled=!input.value.trim();});
+        input.addEventListener("keydown",event=>{if(event.key==="Enter"&&!submit.disabled){event.preventDefault();submit.click();}});
+        submit.addEventListener("click",()=>{if(practiceAnswered||!input.value.trim())return;input.disabled=true;submit.disabled=true;submit.textContent="正在核对…";answerPracticeQuestion(input.value.trim(),submit,true);});
+        wrap.append(label,input,submit);options.appendChild(wrap);
+    }else if(item.question_type==="multi_choice"){
+        options.classList.remove("fill-mode");
+        const inputs=[];
+        for(const letter of ["A","B","C","D"]){
+            if(!String(optionText(item,letter)).trim())continue;
+            const label=document.createElement("label");label.className="practice-multi-option";
+            const input=document.createElement("input");input.type="checkbox";input.value=letter;
+            const text=document.createElement("span");text.textContent=`${letter}. ${optionText(item,letter)}`;
+            input.addEventListener("change",()=>{label.classList.toggle("selected",input.checked);submit.disabled=!inputs.some(item=>item.checked);});
+            label.append(input,text);inputs.push(input);options.appendChild(label);
+        }
+        const submit=document.createElement("button");submit.type="button";submit.id="practiceMultiBtn";submit.className="fill-submit-btn";submit.textContent="提交答案";submit.disabled=true;
+        submit.addEventListener("click",()=>{
+            if(practiceAnswered)return;
+            const chosen=inputs.filter(input=>input.checked).map(input=>input.value).sort().join("");
+            if(!chosen||chosen.length<2)return;
+            inputs.forEach(input=>{input.disabled=true;});submit.disabled=true;submit.textContent="正在核对…";
+            answerPracticeQuestion(chosen,submit);
+        });
+        options.appendChild(submit);
+    }else{
+        options.classList.remove("fill-mode");
+        for(const letter of ["A","B","C","D"]){
+            if(!String(optionText(item,letter)).trim())continue;
+            const button=document.createElement("button");button.type="button";button.className="practice-option";
+            button.textContent=`${letter}. ${optionText(item,letter)}`;// Rule #10: keep the answer key separate from its visible label.
+            button.dataset.answer=letter;
+            button.addEventListener("click",()=>answerPracticeQuestion(letter,button));
+            options.appendChild(button);
+        }
     }
 }
-async function answerPracticeQuestion(answer,selectedButton){
+async function answerPracticeQuestion(answer,selectedButton,isFill=false){
     if(practiceAnswered)return;
     practiceAnswered=true;
     const item=practiceSessionQuestions[practiceIndex];
@@ -394,14 +427,33 @@ async function answerPracticeQuestion(answer,selectedButton){
         return;
     }
     practiceAnsweredCount++;
-    const optionButtons=[...document.querySelectorAll("#practiceOptions .practice-option")];
-    optionButtons.forEach(button=>{
-        button.disabled=true;
-        const letter=button.dataset.answer;
-        if(letter===String(item.correct_answer).toUpperCase())button.classList.add("answer-is-correct");
-    });
-    selectedButton.classList.add(isCorrect?"practice-picked-correct":"practice-picked-wrong");
-    if(isCorrect){practiceCorrectCount++;practiceStreak++;window.quizEffects.burst(selectedButton);playPracticeCorrectSound();showPracticeCombo(true);}
+    const isMulti=item.question_type==="multi_choice";
+    if(isFill){
+        const input=document.getElementById("practiceFillInput");
+        if(input)input.classList.add(isCorrect?"correct-answer":"wrong-answer");
+        const submit=document.getElementById("practiceFillBtn");
+        if(submit){submit.disabled=true;submit.textContent=isCorrect?"回答正确":"已提交";}
+    }else if(isMulti){
+        const correctLetters=String(item.correct_answer||"").toUpperCase();
+        document.querySelectorAll("#practiceOptions .practice-multi-option").forEach(label=>{
+            const input=label.querySelector("input");
+            if(!input)return;
+            input.disabled=true;
+            if(correctLetters.includes(input.value))label.classList.add("answer-is-correct");
+            else if(input.checked)label.classList.add("multi-wrong");
+        });
+        const submit=document.getElementById("practiceMultiBtn");
+        if(submit){submit.disabled=true;submit.textContent=isCorrect?"回答正确":"已提交";}
+    }else{
+        const optionButtons=[...document.querySelectorAll("#practiceOptions .practice-option")];
+        optionButtons.forEach(button=>{
+            button.disabled=true;
+            const letter=button.dataset.answer;
+            if(letter===String(item.correct_answer).toUpperCase())button.classList.add("answer-is-correct");
+        });
+        selectedButton.classList.add(isCorrect?"practice-picked-correct":"practice-picked-wrong");
+    }
+    if(isCorrect){practiceCorrectCount++;practiceStreak++;window.quizEffects.burst(isFill?(document.getElementById("practiceFillInput")||selectedButton):selectedButton);playPracticeCorrectSound();showPracticeCombo(true);}
     else showPracticeCombo(false);
     const payload=practiceResult;
     feedback.textContent=isCorrect?"答对了，已从错题本移除。":`这次仍答错，已保留在错题本。正确答案：${item.correct_answer}`;

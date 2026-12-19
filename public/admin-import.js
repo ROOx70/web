@@ -120,6 +120,8 @@
         option_c: ["option_c", "optionc", "c", "选项c", "c选项", "选项3"],
         option_d: ["option_d", "optiond", "d", "选项d", "d选项", "选项4"],
         answer: ["answer", "答案", "正确答案", "正确选项"],
+        question_type: ["question_type", "questiontype", "题型", "类型"],
+        accepted_answers: ["accepted_answers", "acceptedanswers", "可接受答案", "其他答案"],
         explanation: ["explanation", "解析", "说明"]
     };
     const normalizeHeader = value => String(value || "").trim().toLowerCase().replace(/[\s＿_：:（）()\-]/g, "");
@@ -149,7 +151,23 @@
         if (Array.isArray(row?.options)) ["option_a", "option_b", "option_c", "option_d"].forEach((key, index) => { result[key] = row.options[index] ?? result[key] ?? ""; });
         result.question = String(result.question || "").trim();
         ["option_a", "option_b", "option_c", "option_d", "explanation"].forEach(key => result[key] = String(result[key] || "").trim());
-        result.answer = String(result.answer || "").trim().toUpperCase();
+        const rawType = String(result.question_type || "").trim().toLowerCase();
+        const typeMap = { "choice": "choice", "single": "choice", "单选题": "choice", "选择": "choice", "multi_choice": "multi_choice", "multi": "multi_choice", "多选题": "multi_choice", "多选": "multi_choice", "true_false": "true_false", "judge": "true_false", "判断题": "true_false", "判断": "true_false", "fill": "fill", "fill_blank": "fill", "填空题": "fill", "填空": "fill" };
+        const type = rawType ? (typeMap[rawType] || rawType) : ((result.option_c && result.option_d) ? "choice" : "true_false");
+        result.question_type = type;
+        result.answer = String(result.answer || "").trim();
+        if (type !== "fill") result.answer = result.answer.toUpperCase();
+        if (type === "fill") {
+            ["option_a", "option_b", "option_c", "option_d"].forEach(key => { result[key] = ""; });
+            let accepted = result.accepted_answers;
+            if (Array.isArray(accepted)) accepted = accepted.map(value => String(value).trim()).filter(Boolean);
+            else {
+                const raw = String(accepted || "").trim();
+                try { accepted = raw.startsWith("[") ? JSON.parse(raw) : (raw ? raw.split(/\r?\n/).map(value => value.trim()).filter(Boolean) : []); }
+                catch (_) { accepted = raw.split(/\r?\n/).map(value => value.trim()).filter(Boolean); }
+            }
+            result.accepted_answers = Array.isArray(accepted) ? accepted : [];
+        }
         return result;
     }
 
@@ -158,9 +176,18 @@
         previewRows = rows.map((source, index) => {
             const question = normalizeQuestion(source), hasC = Boolean(question.option_c), hasD = Boolean(question.option_d);
             let error = "";
-            if (!question.question || !question.option_a || !question.option_b) error = "缺少题干或 A/B 选项";
-            else if (hasC !== hasD) error = "C、D 选项需同时填写";
-            else if (!(hasC ? ["A", "B", "C", "D"] : ["A", "B"]).includes(question.answer)) error = "正确答案必须是有效选项字母";
+            if (question.question_type === "fill") {
+                if (!question.question || !question.answer) error = "缺少题干或参考答案";
+            } else if (["true_false", "choice", "multi_choice"].includes(question.question_type)) {
+                if (!question.question || !question.option_a || !question.option_b) error = "缺少题干或 A/B 选项";
+                else if (hasC !== hasD) error = "C、D 选项需同时填写";
+                else if (question.question_type === "multi_choice") {
+                    const cleaned = question.answer.replace(/[\s,，、;；]+/g, "");
+                    const allowed = hasC ? "ABCD" : "AB";
+                    if (!/^[A-D]+$/.test(cleaned) || new Set(cleaned).size < 2 || [...cleaned].some((letter) => !allowed.includes(letter))) error = "多选题答案应为至少两个有效选项字母（如 ABD）";
+                } else if (!(hasC ? ["A", "B", "C", "D"] : ["A", "B"]).includes(question.answer)) error = "正确答案必须是有效选项字母";
+                else if (question.question_type === "true_false" && (hasC || hasD)) error = "判断题只填写 A/B 两个选项";
+            } else error = "题型无效（可用 choice / multi_choice / true_false / fill）";
             const key = question.question.replace(/\s+/g, " ").toLocaleLowerCase();
             if (!error && seen.has(key)) error = "文件中题干重复";
             if (!error) seen.add(key);

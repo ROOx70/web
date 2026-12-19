@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#f2f8ff">
     <title>在线答题</title>
         <script src="/theme-boot.js"></script>
-    <link rel="stylesheet" href="/home.css">
+    <link rel="stylesheet" href="/home.css?v=20261220">
     <link rel="stylesheet" href="/styles/color-themes.css">
     <link rel="stylesheet" href="/styles/app-shell.css?v=20261213b">
     <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=1">
@@ -70,6 +70,14 @@ function setTheme(theme) {
 }
 themeToggle.addEventListener("click", () => setTheme(root.dataset.theme === "dark" ? "light" : "dark"));
 
+function questionKind(q) {
+    return q.question_type || (String(q.option_c || "").trim() && String(q.option_d || "").trim() ? "choice" : "true_false");
+}
+function updateProgressText() {
+    const unanswered = questions.reduce((count, item) => count + (Object.prototype.hasOwnProperty.call(answers, item.id) ? 0 : 1), 0);
+    document.getElementById("progress").textContent = `第 ${currentIndex + 1} / ${questions.length} 题 · 未答 ${unanswered}`;
+}
+
 async function loadQuestions() {
     correctStreak = 0;
     document.body.classList.remove("combo-shake");
@@ -81,7 +89,7 @@ async function loadQuestions() {
         quizMode=params.get("mode")==="exam"?"exam":"practice";
         let orderMode=params.get("order")==="random"?"random":"sequential";
         if(!params.has("order")){try{orderMode=localStorage.getItem("quiz-question-order")||"sequential";}catch(_){}}
-        const makeQuestionUrl=()=>{const query=new URLSearchParams({order:orderMode,type:["choice","true_false"].includes(params.get("type"))?params.get("type"):"all"});if(subjectId)query.set("subject_id",subjectId);if(topicId)query.set("topic_id",topicId);if(params.has("count"))query.set("count",String(Math.min(1000,Math.max(1,Number(params.get("count"))||10))));if(sessionFavorites)query.set("favorites","1");return `/api/questions?${query}`};
+        const makeQuestionUrl=()=>{const query=new URLSearchParams({order:orderMode,type:["choice","true_false","fill","multi_choice"].includes(params.get("type"))?params.get("type"):"all"});if(subjectId)query.set("subject_id",subjectId);if(topicId)query.set("topic_id",topicId);if(params.has("count"))query.set("count",String(Math.min(1000,Math.max(1,Number(params.get("count"))||10))));if(sessionFavorites)query.set("favorites","1");return `/api/questions?${query}`};
         const preferencePromise=fetch("/api/user/preferences").catch(()=>null);
         // Rule #14: resolve the cached-order question request and current preference together.
         let [preferenceResponse,response]=await Promise.all([preferencePromise,fetch(makeQuestionUrl())]);
@@ -121,28 +129,100 @@ function showQuestion() {
     checkToken++;
     const q = questions[currentIndex];
     document.getElementById("answerMessage").textContent = "";
-    const unanswered=questions.reduce((count,item)=>count+(Object.prototype.hasOwnProperty.call(answers,item.id)?0:1),0);
-    document.getElementById("progress").textContent = `第 ${currentIndex + 1} / ${questions.length} 题 · 未答 ${unanswered}`;
+    updateProgressText();
     document.getElementById("question").textContent = q.question;
     const container = document.getElementById("options");
     container.replaceChildren();
-    [["A", q.option_a], ["B", q.option_b], ["C", q.option_c], ["D", q.option_d]].forEach(([letter, value]) => {
-        if (!String(value || "").trim()) return;
-        const label = document.createElement("label");
+    const kind = questionKind(q);
+    if (kind === "fill") {
+        container.classList.add("fill-mode");
         const hasAnswered = Object.prototype.hasOwnProperty.call(answers, q.id);
-        const locked=hasAnswered&&quizMode!=="exam";
-        label.className = `option${answers[q.id] === letter ? " selected" : ""}${locked ? " locked" : ""}`;
-        const input = document.createElement("input"); input.type = "radio"; input.name = "answer"; input.value = letter; input.checked = answers[q.id] === letter; input.disabled = locked;
-        const text = document.createElement("span"); text.textContent = `${letter}. ${value}`;
-        input.addEventListener("change", () => {
-            // 选择即锁定，错答不会被改成正确答案后从错题记录中消失。
-            if (quizMode !== "exam" && Object.prototype.hasOwnProperty.call(answers, q.id)) return;
-            answers[q.id] = letter;
-            showQuestion();
-            if(quizMode==="practice")checkSelectedAnswer(q.id, letter);
+        const locked = hasAnswered && quizMode !== "exam";
+        const wrap = document.createElement("div"); wrap.className = "fill-answer-box";
+        const label = document.createElement("label"); label.className = "fill-answer-label"; label.htmlFor = "fillAnswerInput"; label.textContent = "请填写答案";
+        const input = document.createElement("input"); input.type = "text"; input.id = "fillAnswerInput"; input.className = "fill-answer-input"; input.autocomplete = "off"; input.spellcheck = false; input.maxLength = 1000; input.placeholder = "在这里输入答案"; input.value = hasAnswered ? String(answers[q.id] ?? "") : ""; input.disabled = locked;
+        const submit = document.createElement("button"); submit.type = "button"; submit.id = "fillSubmitBtn"; submit.className = "fill-submit-btn"; submit.textContent = locked ? "已提交" : "提交答案"; submit.disabled = locked || !input.value.trim();
+        input.addEventListener("input", () => {
+            if (quizMode === "exam") {
+                const value = input.value.trim();
+                if (value) answers[q.id] = value; else delete answers[q.id];
+                renderAnswerSheet();
+                updateProgressText();
+            } else {
+                submit.disabled = !input.value.trim();
+            }
         });
-        label.append(input, text); container.appendChild(label);
-    });
+        const submitFill = () => {
+            if (quizMode === "exam" || locked) return;
+            const value = input.value.trim();
+            if (!value) return;
+            answers[q.id] = value;
+            input.disabled = true; submit.disabled = true; submit.textContent = "正在核对…";
+            renderAnswerSheet(); updateProgressText();
+            checkFillAnswer(q.id, value, input, submit);
+        };
+        submit.addEventListener("click", submitFill);
+        input.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); submitFill(); } });
+        wrap.append(label, input, submit); container.appendChild(wrap);
+    } else if (kind === "multi_choice") {
+        container.classList.remove("fill-mode");
+        const hasAnswered = Object.prototype.hasOwnProperty.call(answers, q.id);
+        const locked = hasAnswered && quizMode !== "exam";
+        const selected = new Set(hasAnswered ? String(answers[q.id]).toUpperCase().split("") : []);
+        const hint = document.createElement("p"); hint.className = "multi-hint"; hint.textContent = "多选题：选出所有正确选项"; container.appendChild(hint);
+        const submit = document.createElement("button"); submit.type = "button"; submit.id = "multiSubmitBtn"; submit.className = "fill-submit-btn multi-submit-btn"; submit.textContent = locked ? "已提交" : "提交答案";
+        [["A", q.option_a], ["B", q.option_b], ["C", q.option_c], ["D", q.option_d]].forEach(([letter, value]) => {
+            if (!String(value || "").trim()) return;
+            const label = document.createElement("label");
+            label.className = `option multi-option${selected.has(letter) ? " selected" : ""}${locked ? " locked" : ""}`;
+            const input = document.createElement("input"); input.type = "checkbox"; input.name = "multi-answer"; input.value = letter; input.checked = selected.has(letter); input.disabled = locked;
+            const text = document.createElement("span"); text.textContent = `${letter}. ${value}`;
+            input.addEventListener("change", () => {
+                if (input.checked) selected.add(letter); else selected.delete(letter);
+                label.classList.toggle("selected", input.checked);
+                if (quizMode === "exam") {
+                    const value = [...selected].sort().join("");
+                    if (value) answers[q.id] = value; else delete answers[q.id];
+                    renderAnswerSheet(); updateProgressText();
+                } else {
+                    submit.disabled = selected.size === 0;
+                }
+            });
+            label.append(input, text); container.appendChild(label);
+        });
+        if (quizMode === "practice") {
+            submit.disabled = locked || selected.size === 0;
+            submit.addEventListener("click", () => {
+                if (locked || !selected.size) return;
+                const value = [...selected].sort().join("");
+                answers[q.id] = value;
+                container.querySelectorAll('input[type="checkbox"]').forEach((input) => { input.disabled = true; });
+                submit.disabled = true; submit.textContent = "正在核对…";
+                renderAnswerSheet(); updateProgressText();
+                checkMultiAnswer(q.id, value, container, submit);
+            });
+            container.appendChild(submit);
+        }
+    } else {
+        container.classList.remove("fill-mode");
+        [["A", q.option_a], ["B", q.option_b], ["C", q.option_c], ["D", q.option_d]].forEach(([letter, value]) => {
+            if (!String(value || "").trim()) return;
+            const label = document.createElement("label");
+            const hasAnswered = Object.prototype.hasOwnProperty.call(answers, q.id);
+            const locked=hasAnswered&&quizMode!=="exam";
+            label.className = `option${answers[q.id] === letter ? " selected" : ""}${locked ? " locked" : ""}`;
+            const input = document.createElement("input"); input.type = "radio"; input.name = "answer"; input.value = letter; input.checked = answers[q.id] === letter; input.disabled = locked;
+            const text = document.createElement("span"); text.textContent = `${letter}. ${value}`;
+            input.addEventListener("change", () => {
+                // 选择即锁定，错答不会被改成正确答案后从错题记录中消失。
+                if (quizMode !== "exam" && Object.prototype.hasOwnProperty.call(answers, q.id)) return;
+                answers[q.id] = letter;
+                showQuestion();
+                if(quizMode==="practice")checkSelectedAnswer(q.id, letter);
+            });
+            label.append(input, text); container.appendChild(label);
+        });
+    }
     document.getElementById("prevBtn").style.visibility = currentIndex === 0 ? "hidden" : "visible";
     document.getElementById("nextBtn").hidden = currentIndex === questions.length - 1;
     document.getElementById("submitBtn").hidden = currentIndex !== questions.length - 1;
@@ -220,6 +300,75 @@ async function checkSelectedAnswer(questionId, answer) {
         }
     } catch (error) {
         document.getElementById("answerMessage").textContent="选项已锁定；网络暂时无法核对，提交后仍会由服务器判分。";
+        console.error(error);
+    }
+}
+async function checkFillAnswer(questionId, answer, input, submit) {
+    const token = ++checkToken;
+    const restore = () => { input.disabled = false; submit.disabled = false; submit.textContent = "提交答案"; };
+    try {
+        const response = await fetch(`/api/questions/${questionId}/check`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answer }) });
+        const result = await response.json();
+        if (token !== checkToken) return;
+        if (!response.ok || !result.success) {
+            restore();
+            document.getElementById("answerMessage").textContent = result.message || "提交答案失败，请重试。";
+            return;
+        }
+        if (result.is_correct) {
+            correctStreak++;
+            input.classList.add("correct-answer");
+            window.quizEffects.burst(input);
+            playCorrectSound();
+            showCombo(true);
+            submit.textContent = "回答正确";
+            document.getElementById("answerMessage").textContent = "回答正确！";
+        } else {
+            input.classList.add("wrong-answer");
+            showCombo(false);
+            submit.textContent = "已提交";
+            document.getElementById("answerMessage").textContent = result.correct_answer ? `回答错误，正确答案：${result.correct_answer}；已锁定。` : "回答错误，已锁定；提交后可在答题详情查看正确答案。";
+        }
+    } catch (error) {
+        document.getElementById("answerMessage").textContent = "网络暂时无法核对，请重试。";
+        restore();
+        console.error(error);
+    }
+}
+async function checkMultiAnswer(questionId, answer, container, submit) {
+    const token = ++checkToken;
+    const restore = () => { container.querySelectorAll('input[type="checkbox"]').forEach((input) => { input.disabled = false; }); submit.disabled = false; submit.textContent = "提交答案"; };
+    try {
+        const response = await fetch(`/api/questions/${questionId}/check`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answer }) });
+        const result = await response.json();
+        if (token !== checkToken) return;
+        if (!response.ok || !result.success) {
+            restore();
+            document.getElementById("answerMessage").textContent = result.message || "提交答案失败，请重试。";
+            return;
+        }
+        const correct = String(result.correct_answer || "");
+        container.querySelectorAll(".multi-option").forEach((label) => {
+            const input = label.querySelector("input"); if (!input) return;
+            label.classList.add("locked");
+            if (correct.includes(input.value)) label.classList.add("correct-answer");
+            else if (input.checked) label.classList.add("wrong-answer");
+        });
+        if (result.is_correct) {
+            correctStreak++;
+            window.quizEffects.burst(submit);
+            playCorrectSound();
+            showCombo(true);
+            submit.textContent = "回答正确";
+            document.getElementById("answerMessage").textContent = "回答正确！";
+        } else {
+            showCombo(false);
+            submit.textContent = "已提交";
+            document.getElementById("answerMessage").textContent = `回答错误，正确答案：${correct}；已锁定。`;
+        }
+    } catch (error) {
+        document.getElementById("answerMessage").textContent = "网络暂时无法核对，请重试。";
+        restore();
         console.error(error);
     }
 }

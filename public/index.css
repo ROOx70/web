@@ -197,3 +197,23 @@ body.drawer-open { overflow: hidden; }
 @media (max-width: 760px) {
   .dashboard-nav-extras { display: none; }
 }
+
+/* 错题本中的填空题输入 */
+.fill-answer-box { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0 4px; }
+.fill-answer-label { flex: 0 0 100%; margin-bottom: 2px; font-weight: 700; color: var(--text); }
+.fill-answer-input { flex: 1 1 260px; min-width: 0; min-height: 46px; padding: 10px 14px; border: 2px solid var(--border); border-radius: 12px; background: var(--page); color: var(--text); font: inherit; font-size: 17px; outline: none; }
+.fill-answer-input::placeholder { color: var(--muted); opacity: .8; }
+.fill-answer-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.fill-answer-input:disabled { opacity: .85; background: var(--soft); }
+.fill-answer-input.correct-answer { border-color: var(--good); box-shadow: inset 0 0 0 1px var(--good); }
+.fill-answer-input.wrong-answer { border-color: var(--bad); }
+.fill-submit-btn { min-height: 46px; padding: 10px 18px; border: 0; border-radius: 10px; background: var(--accent); color: var(--on-accent, #fff); font: inherit; font-weight: 700; cursor: pointer; }
+.fill-submit-btn:disabled { opacity: .55; cursor: not-allowed; }
+@media (max-width: 560px) { .fill-answer-input { flex-basis: 100%; } .fill-submit-btn { width: 100%; } }
+
+/* 错题本中的多选题 */
+.practice-multi-option { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); line-height: 1.5; cursor: pointer; }
+.practice-multi-option input { flex: 0 0 auto; width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--accent); }
+.practice-multi-option.selected { background: var(--soft); border-color: var(--accent); }
+.practice-multi-option.answer-is-correct { border-color: var(--good); background: color-mix(in srgb, var(--good) 12%, var(--panel)); }
+.practice-multi-option.multi-wrong { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, var(--panel)); }

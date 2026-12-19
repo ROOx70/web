@@ -116,3 +116,21 @@ body { background:radial-gradient(ellipse at 50% -20%,rgba(55,104,216,.09),trans
 .answer-sheet-item.is-answered{background:rgba(93,176,145,.18);border-color:rgba(57,143,109,.45)}.answer-sheet-item.is-current{outline:2px solid var(--accent,#58a4df);outline-offset:1px}
 #answerSheetHint{margin:12px 0 0;color:var(--muted,#66758b);font-size:.88rem}
 @media(max-width:560px){.quiz-session-tools{align-items:flex-start;flex-direction:column}.answer-sheet{padding:12px}}
+
+/* 填空题输入框 */
+.fill-answer-box { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:10px 0 4px; }
+.fill-answer-label { flex:0 0 100%; margin-bottom:2px; font-weight:700; color:var(--text); }
+.fill-answer-input { flex:1 1 260px; min-width:0; min-height:48px; padding:10px 14px; border:2px solid var(--border); border-radius:12px; background:var(--page); color:var(--text); font:inherit; font-size:17px; outline:none; }
+.fill-answer-input::placeholder { color:var(--muted); opacity:.8; }
+.fill-answer-input:focus { border-color:var(--accent); box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.fill-answer-input:disabled { opacity:.85; background:var(--soft); }
+.fill-answer-input.correct-answer { border-color:var(--good); box-shadow:inset 0 0 0 1px var(--good); }
+.fill-answer-input.wrong-answer { border-color:var(--bad); }
+.fill-submit-btn { min-height:46px; padding:10px 18px; border-radius:10px; background:var(--accent); color:#fff; }
+.fill-submit-btn:disabled { opacity:.55; cursor:not-allowed; }
+@media(max-width:560px){ .fill-answer-input { flex-basis:100%; } .fill-submit-btn { width:100%; } }
+
+/* 多选题 */
+.multi-hint { margin:8px 2px 2px; color:var(--muted); font-size:14px; }
+.multi-option input { flex:0 0 auto; width:18px; height:18px; margin:2px 0 0; accent-color:var(--accent); }
+.multi-submit-btn { margin-top:10px; }

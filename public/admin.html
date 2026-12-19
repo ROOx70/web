@@ -193,8 +193,8 @@
             <section class="admin-card help-card">
                 <h3>导入格式</h3>
                 <ul class="help-list">
-                    <li>表头可用 <code>question, option_a, option_b, option_c, option_d, answer, explanation</code>，也识别「题目、答案、选项 A」等中文列名。</li>
-                    <li>判断题只填 A、B 两个选项；四选一需要填 A–D 且 C、D 同时存在。</li>
+                    <li>表头可用 <code>question, option_a, option_b, option_c, option_d, answer, question_type, accepted_answers, explanation</code>，也识别「题目、答案、题型、选项 A」等中文列名。</li>
+                    <li>单选题可填 A、B（二选项）或同时填 A–D；多选题填 A–D 的多个字母（如 ABD）；判断题只填 A、B 两个选项；填空题 <code>question_type</code> 填 <code>fill</code>，<code>answer</code> 填参考答案，其他可接受答案放在 <code>accepted_answers</code>（换行分隔或 JSON 数组）。</li>
                     <li>单次最多导入 1000 题，文件不超过 15 MB。</li>
                     <li>JSON 文件可以是题目数组，或包含 <code>questions</code> 数组；完整题库备份请到「备份与恢复」。</li>
                 </ul>
@@ -271,12 +271,16 @@
             <div class="form-grid">
                 <label>所属科目<select id="questionSubject" required></select></label>
                 <label>所属目录<select id="questionTopic"><option value="">未分类</option></select></label>
+                <label>题型<select id="questionType"><option value="choice">单选题</option><option value="multi_choice">多选题</option><option value="true_false">判断题</option><option value="fill">填空题</option></select></label>
                 <label class="wide">题目<textarea id="questionText" rows="2" required></textarea></label>
                 <label>选项 A<input id="optionA" required></label>
                 <label>选项 B<input id="optionB" required></label>
                 <label>选项 C<input id="optionC"></label>
                 <label>选项 D<input id="optionD"></label>
                 <label>正确答案<select id="answer"><option>A</option><option>B</option><option>C</option><option>D</option></select></label>
+                <label class="wide" id="multiAnswerGroup" hidden>正确答案（多选题，填写选项字母，如 ABD）<input id="multiAnswer" maxlength="10" placeholder="例如 ABD"></label>
+                <label class="wide" id="fillAnswerGroup" hidden>参考答案<textarea id="questionAnswerText" rows="2" maxlength="1000" placeholder="填写标准答案，可输入中文、公式或数字"></textarea></label>
+                <label class="wide" id="acceptedAnswerGroup" hidden>其他可接受答案（每行一个，可选）<textarea id="questionAcceptedAnswers" rows="2" placeholder="每行写一个与参考答案等价的答案"></textarea></label>
                 <label class="wide">解析<textarea id="explanation" rows="3"></textarea></label>
             </div>
         </div>
@@ -307,7 +311,7 @@
     </form>
 </dialog>
 
-<script src="/admin.js?v=20261214b" defer></script>
-<script src="/admin-import.js?v=20261214" defer></script>
+<script src="/admin.js?v=20261220" defer></script>
+<script src="/admin-import.js?v=20261220" defer></script>
 </body>
 </html>
