@@ -177,3 +177,23 @@ body.drawer-open { overflow: hidden; }
   .learning-pie { flex-basis: 170px; width: 170px; height: 170px; }
   .learning-pie-legend { flex-basis: 100%; }
 }
+
+/* ===== 左侧栏：专业老师网站 ===== */
+.dashboard-nav-extras { display: grid; gap: 5px; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
+.dashboard-nav-extras-title { margin: 2px 10px 5px; color: var(--muted); font-size: 11px; font-weight: 800; letter-spacing: .1em; }
+.dashboard-external-link {
+  display: flex; align-items: center; gap: 10px; min-width: 0; padding: 7px 9px; border: 1px solid transparent; border-radius: 12px;
+  color: var(--text); text-decoration: none; transition: background-color .15s ease, border-color .15s ease;
+}
+.dashboard-external-link:hover { color: var(--text); background: var(--soft); border-color: color-mix(in srgb, var(--accent) 25%, var(--border)); }
+.dashboard-external-link:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px; }
+.dashboard-external-icon { display: grid; place-items: center; flex: 0 0 28px; width: 28px; height: 28px; border-radius: 9px; color: var(--accent); background: var(--soft); font-size: 13px; font-weight: 800; }
+.dashboard-external-link:hover .dashboard-external-icon { background: var(--panel); }
+.dashboard-external-text { display: grid; gap: 1px; min-width: 0; flex: 1 1 auto; }
+.dashboard-external-text strong { overflow: hidden; font-size: 13px; font-weight: 750; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.dashboard-external-text small { color: var(--muted); font-size: 10px; line-height: 1.3; }
+.dashboard-external-arrow { flex: 0 0 auto; color: var(--muted); font-size: 13px; line-height: 1; }
+.dashboard-external-link:hover .dashboard-external-arrow { color: var(--accent); }
+@media (max-width: 760px) {
+  .dashboard-nav-extras { display: none; }
+}
