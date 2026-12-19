@@ -562,8 +562,16 @@
             if (!payload.success) return;
             const subject = (payload.data || []).find((item) => String(item.name || "").includes("高职分类考试"));
             if (!subject) return;
+            let count = 0;
+            try {
+                const topicsResponse = await fetch(`/api/topics?subject_id=${encodeURIComponent(subject.id)}`);
+                if (topicsResponse.ok) {
+                    const topicsPayload = await topicsResponse.json();
+                    if (topicsPayload.success) count = (topicsPayload.data || []).reduce((sum, topic) => sum + Number(topic.question_count || 0), 0);
+                }
+            } catch (_) { /* 题数拿不到时仍显示入口 */ }
             $("sprintSubjectLink").href = `/topics.html?subject_id=${encodeURIComponent(subject.id)}`;
-            $("sprintSubjectText").textContent = `${subject.name} · ${subject.question_count || 0} 道题，开始练习`;
+            $("sprintSubjectText").textContent = `${subject.name}${count ? ` · ${count} 道题` : ""}，开始练习`;
         } catch (_) { /* ignore */ }
     }
 
