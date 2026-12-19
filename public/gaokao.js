@@ -276,10 +276,12 @@
             svg.appendChild(el("text", { x: margin.left - 8, y: gy + 4, "text-anchor": "end", class: "growth-axis-label" }, String(tick)));
         });
         const maxTicks = compact ? 4 : 7;
-        const tickStep = Math.max(1, Math.ceil(dates.length / maxTicks));
         const tickIndices = new Set();
-        for (let index = 0; index < dates.length; index += tickStep) tickIndices.add(index);
-        tickIndices.add(dates.length - 1);
+        if (dates.length <= maxTicks) {
+            for (let index = 0; index < dates.length; index++) tickIndices.add(index);
+        } else {
+            for (let tick = 0; tick < maxTicks; tick++) tickIndices.add(Math.round(tick * (dates.length - 1) / (maxTicks - 1)));
+        }
         tickIndices.forEach((index) => {
             const anchor = index === 0 ? "start" : index === dates.length - 1 ? "end" : "middle";
             svg.appendChild(el("text", { x: x(index), y: height - 8, "text-anchor": anchor, class: "growth-axis-label" }, dates[index] === state.today ? "今天" : formatMonthDay(dates[index])));
