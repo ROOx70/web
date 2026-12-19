@@ -191,7 +191,7 @@ body { margin: 0; min-height: 100vh; background: var(--page); color: var(--text)
 .college-goal-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; background: var(--soft); color: var(--accent); font-size: .74rem; font-weight: 700; }
 .college-list { display: grid; gap: 8px; margin-top: 8px; }
 .college-item { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--page); }
-.college-main { min-width: 0; display: grid; gap: 4px; }
+.college-main { flex: 1 1 auto; min-width: 0; display: grid; gap: 4px; }
 .college-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .college-top strong { font-size: .92rem; }
 .college-badge { display: inline-flex; padding: 1px 7px; border-radius: 999px; font-size: .68rem; font-weight: 700; line-height: 1.5; background: var(--soft); color: var(--muted); }
@@ -199,7 +199,7 @@ body { margin: 0; min-height: 100vh; background: var(--page); color: var(--text)
 .college-badge.is-private { color: #a77b08; background: color-mix(in srgb, #f6c950 20%, var(--surface)); }
 .college-badge.is-outside { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
 .college-meta { margin: 0; color: var(--muted); font-size: .72rem; line-height: 1.6; overflow-wrap: anywhere; }
-.college-goal-select { width: auto; min-width: 88px; min-height: 34px !important; padding: 4px 6px !important; font-size: .78rem !important; flex: 0 0 auto; }
+.sprint-shell .college-goal-select { width: auto; min-width: 88px; min-height: 34px; padding: 4px 6px; font-size: .78rem; flex: 0 0 auto; }
 .college-item.is-goal { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--page)); }
 .college-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
 
@@ -240,7 +240,7 @@ body { margin: 0; min-height: 100vh; background: var(--page); color: var(--text)
   .task-form-row label:last-of-type { grid-column: 1 / -1; }
   .task-form-row button { grid-column: 1 / -1; }
   .college-item { flex-direction: column; }
-  .college-goal-select { width: 100%; }
+  .sprint-shell .college-goal-select { width: 100%; }
   .form-grid { grid-template-columns: 1fr; }
   .dialog-head { padding: 14px 14px 12px; }
   .dialog-body { padding: 12px 14px 4px; }
