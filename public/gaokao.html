@@ -8,7 +8,7 @@
 <script src="/theme-boot.js"></script>
 <link rel="stylesheet" href="/styles/color-themes.css">
 <link rel="stylesheet" href="/styles/app-shell.css?v=20261214">
-<link rel="stylesheet" href="/gaokao.css?v=20261219c">
+<link rel="stylesheet" href="/gaokao.css?v=20261219d">
 <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=1">
 <link rel="apple-touch-icon" href="/favicon.png?v=1">
 </head>
@@ -64,6 +64,42 @@
         </article>
     </section>
 
+    <section class="sprint-card growth-card" aria-labelledby="growthTitle">
+        <div class="growth-head">
+            <div>
+                <p class="eyebrow">GROWTH CURVE</p>
+                <h2 id="growthTitle">状态与进度曲线</h2>
+                <p class="hint growth-subtitle">每天记下状态和进度，把看不见的努力连成一条向上的线。</p>
+            </div>
+            <div class="range-switch" role="group" aria-label="统计时间范围">
+                <button type="button" data-range="7" aria-pressed="false">7天</button>
+                <button type="button" data-range="14" class="is-active" aria-pressed="true">14天</button>
+                <button type="button" data-range="30" aria-pressed="false">30天</button>
+                <button type="button" data-range="all" aria-pressed="false">全部</button>
+            </div>
+        </div>
+        <div class="growth-metrics">
+            <div class="growth-metric"><span>近7天平均状态</span><strong id="growthAvgState">—</strong></div>
+            <div class="growth-metric"><span>近7天平均进度</span><strong id="growthAvgProgress">—</strong></div>
+            <div class="growth-metric"><span>近7天学习时长</span><strong id="growthWeekMinutes">—</strong></div>
+            <div class="growth-metric"><span>已记录天数</span><strong id="growthLoggedDays">—</strong></div>
+        </div>
+        <div class="growth-chart-wrap" id="growthChartWrap">
+            <svg id="growthChart" class="growth-chart" role="img" aria-label="状态与进度折线图"></svg>
+            <div id="growthTooltip" class="growth-tooltip" hidden></div>
+            <p id="growthEmpty" class="growth-empty" hidden>还没有状态或进度记录。<br>在下方日历选中今天，记下今天的状态与进度吧。</p>
+        </div>
+        <div class="growth-legend" aria-hidden="true">
+            <span><i class="legend-line state"></i>状态（1–5 分，按比例显示）</span>
+            <span><i class="legend-line progress"></i>今日进度（0–100%）</span>
+            <span class="growth-legend-hint">悬停 / 点按图表查看每天明细</span>
+        </div>
+        <details class="growth-data-details">
+            <summary>查看数据明细</summary>
+            <div id="growthTableWrap" class="growth-table-wrap"></div>
+        </details>
+    </section>
+
     <div class="sprint-grid">
         <section class="sprint-card sprint-calendar" aria-labelledby="calendarTitle">
             <div class="card-header">
@@ -78,16 +114,31 @@
             <div id="calendarGrid" class="calendar-grid" role="grid" aria-label="打卡日历"></div>
             <div class="checkin-editor">
                 <p id="selectedDateLabel" class="checkin-label">请选择日期</p>
-                <div class="checkin-row">
-                    <input id="checkinNote" maxlength="255" placeholder="今天的学习备注（可选）">
-                    <button type="button" id="toggleCheckin" class="sprint-btn sprint-btn-primary">打卡</button>
+                <div class="daily-fields">
+                    <div class="daily-field daily-state-field">
+                        <span class="daily-field-label">今日状态 <small>选填，1–5 分</small></span>
+                        <div id="statePicker" class="state-picker" role="group" aria-label="今日状态评分">
+                            <button type="button" class="state-option" data-score="1" aria-pressed="false"><strong>1</strong><span>疲惫</span></button>
+                            <button type="button" class="state-option" data-score="2" aria-pressed="false"><strong>2</strong><span>低落</span></button>
+                            <button type="button" class="state-option" data-score="3" aria-pressed="false"><strong>3</strong><span>平稳</span></button>
+                            <button type="button" class="state-option" data-score="4" aria-pressed="false"><strong>4</strong><span>不错</span></button>
+                            <button type="button" class="state-option" data-score="5" aria-pressed="false"><strong>5</strong><span>满格</span></button>
+                        </div>
+                    </div>
+                    <div class="daily-field daily-progress-field">
+                        <label class="daily-field-label" for="dailyProgress">今日进度 <strong id="dailyProgressValue">未设置</strong></label>
+                        <input id="dailyProgress" type="range" min="0" max="100" step="5" value="0">
+                    </div>
+                    <label class="daily-field daily-minutes-field">学习时长（分钟）<input id="studyMinutes" type="number" min="0" max="1440" step="10" inputmode="numeric" placeholder="选填"></label>
                 </div>
-                <div class="checkin-row checkin-row-sub">
-                    <button type="button" id="saveCheckinNote" class="sprint-btn sprint-btn-ghost" hidden>保存备注</button>
+                <input id="checkinNote" maxlength="255" placeholder="今天的收获 / 卡点 / 明天第一件事（可选）">
+                <div class="checkin-actions">
+                    <button type="button" id="toggleCheckin" class="sprint-btn sprint-btn-primary">打卡并记录</button>
+                    <button type="button" id="cancelCheckin" class="sprint-btn sprint-btn-ghost" hidden>取消打卡</button>
                     <span id="bestStreakText" class="hint"></span>
                 </div>
                 <p id="checkinFeedback" class="form-status" role="status" aria-live="polite"></p>
-                <p class="hint">点击今天或过去的日期可以打卡/补卡；未来日期不能打卡。连续打卡按今天（或截至昨天）起连续的天数计算。</p>
+                <p class="hint">点击今天或过去的日期可以打卡/补卡；状态和进度选填，保存后会在「状态与进度曲线」中显示。连续打卡按今天（或截至昨天）起连续的天数计算。</p>
             </div>
         </section>
 
@@ -204,6 +255,6 @@
 </dialog>
 
 <script src="/sprint-colleges.js?v=20261219"></script>
-<script src="/gaokao.js?v=20261219c" defer></script>
+<script src="/gaokao.js?v=20261219d" defer></script>
 </body>
 </html>

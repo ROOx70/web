@@ -2002,7 +2002,7 @@ async function loadSprintState(userId) {
         target_score: settingRow.target_score === null || settingRow.target_score === undefined ? null : Number(settingRow.target_score),
         target_school: settingRow.target_school || ""
     } : { ...SPRINT_DEFAULT_SETTINGS };
-    const [checkins] = await db.query("SELECT DATE_FORMAT(check_date, '%Y-%m-%d') AS date, note FROM sprint_checkins WHERE user_id = ? ORDER BY check_date ASC", [userId]);
+    const [checkins] = await db.query("SELECT DATE_FORMAT(check_date, '%Y-%m-%d') AS date, note, state_score, progress, study_minutes FROM sprint_checkins WHERE user_id = ? ORDER BY check_date ASC", [userId]);
     const [taskRows] = await db.query("SELECT id, title, subject, priority, DATE_FORMAT(due_date, '%Y-%m-%d') AS due_date, is_done, created_at, updated_at FROM sprint_tasks WHERE user_id = ?", [userId]);
     const priorityWeight = { high: 0, medium: 1, low: 2 };
     const tasks = taskRows.map(row => ({ ...row, is_done: Number(row.is_done) ? 1 : 0 })).sort((a, b) => {
@@ -2040,7 +2040,7 @@ app.get("/api/sprint", requireLogin, async (req, res) => {
         res.json({ success: true, data });
     } catch (error) {
         console.error("读取高考冲刺数据失败：", error);
-        res.status(500).json({ success: false, message: "读取高考冲刺数据失败，请确认已执行 migrations/014_sprint_zone.sql" });
+        res.status(500).json({ success: false, message: "读取高考冲刺数据失败，请确认已执行 migrations/014_sprint_zone.sql 与 015_sprint_daily_metrics.sql" });
     }
 });
 
@@ -2053,15 +2053,35 @@ app.post("/api/sprint/checkins", requireLogin, async (req, res) => {
             await db.query("DELETE FROM sprint_checkins WHERE user_id = ? AND check_date = ?", [req.session.user.id, date]);
             return res.json({ success: true, message: "已取消打卡" });
         }
-        const note = String(req.body.note ?? "").trim().slice(0, 255);
+        const body = req.body || {};
+        const [existingRows] = await db.query("SELECT id, note, state_score, progress, study_minutes FROM sprint_checkins WHERE user_id = ? AND check_date = ? LIMIT 1", [req.session.user.id, date]);
+        const existing = existingRows[0] || null;
+        const has = (key) => Object.prototype.hasOwnProperty.call(body, key);
+        const note = has("note") ? (String(body.note ?? "").trim().slice(0, 255) || null) : (existing ? existing.note : null);
+        const readMetric = (key, label, min, max) => {
+            if (!has(key)) return { ok: true, value: existing ? existing[key] : null };
+            const raw = body[key];
+            if (raw === null || raw === "" || raw === undefined) return { ok: true, value: null };
+            const value = Number(raw);
+            if (!Number.isInteger(value) || value < min || value > max) return { ok: false, message: `${label}需为 ${min} 至 ${max} 的整数` };
+            return { ok: true, value };
+        };
+        const stateScore = readMetric("state_score", "状态评分", 1, 5);
+        if (!stateScore.ok) return res.status(400).json({ success: false, message: stateScore.message });
+        const progress = readMetric("progress", "今日进度", 0, 100);
+        if (!progress.ok) return res.status(400).json({ success: false, message: progress.message });
+        const studyMinutes = readMetric("study_minutes", "学习时长（分钟）", 0, 1440);
+        if (!studyMinutes.ok) return res.status(400).json({ success: false, message: studyMinutes.message });
         await db.query(
-            "INSERT INTO sprint_checkins (user_id, check_date, note) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE note = VALUES(note), updated_at = CURRENT_TIMESTAMP",
-            [req.session.user.id, date, note || null]
+            `INSERT INTO sprint_checkins (user_id, check_date, note, state_score, progress, study_minutes)
+             VALUES (?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE note = VALUES(note), state_score = VALUES(state_score), progress = VALUES(progress), study_minutes = VALUES(study_minutes), updated_at = CURRENT_TIMESTAMP`,
+            [req.session.user.id, date, note, stateScore.value, progress.value, studyMinutes.value]
         );
-        res.json({ success: true, message: "打卡成功" });
+        res.json({ success: true, message: existing ? "记录已保存" : "打卡成功" });
     } catch (error) {
         console.error("保存冲刺打卡失败：", error);
-        res.status(500).json({ success: false, message: "保存打卡失败，请确认已执行 migrations/014_sprint_zone.sql" });
+        res.status(500).json({ success: false, message: "保存打卡失败，请确认已执行 migrations/014_sprint_zone.sql 与 015_sprint_daily_metrics.sql" });
     }
 });
 
