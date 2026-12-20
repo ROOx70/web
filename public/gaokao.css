@@ -334,3 +334,75 @@ body { margin: 0; min-height: 100vh; background: var(--page); color: var(--text)
   .dialog-actions button { flex: 1 1 0; }
   .calendar-day, .calendar-blank { min-height: 34px; }
 }
+
+/* ===== 每日安排 ===== */
+.dayplan-head { align-items: center; }
+.dayplan-date-nav, .week-nav { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.dayplan-date-nav strong, .week-nav strong { font-size: .9rem; color: var(--text); }
+.dayplan-date-nav .icon-btn:disabled, .week-nav .icon-btn:disabled { opacity: .4; cursor: not-allowed; }
+.dayplan-tools { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.dayplan-tabs { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 12px; background: var(--page); }
+.dayplan-tabs button { border: 0; background: transparent; border-radius: 9px; min-height: 34px; padding: 5px 13px; color: var(--muted); font: inherit; font-size: .8rem; font-weight: 750; cursor: pointer; }
+.dayplan-tabs button:hover { color: var(--text); }
+.dayplan-tabs button.is-active { background: var(--accent); color: var(--on-accent, #fff); box-shadow: 0 2px 8px rgba(0, 0, 0, .12); }
+.dayplan-intro { margin-top: 12px; max-width: 980px; }
+.dayplan-list { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0 0; padding: 0; }
+.dayplan-item { display: flex; align-items: flex-start; gap: 8px; min-width: 0; padding: 9px 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--page); transition: border-color .15s, background .15s; }
+.dayplan-item:hover { border-color: color-mix(in srgb, var(--accent) 38%, var(--border)); }
+.dayplan-item > input { flex: 0 0 auto; width: 17px; height: 17px; margin: 3px 0 0; accent-color: var(--accent); cursor: pointer; }
+.dayplan-label { display: grid; grid-template-columns: 86px minmax(0, 1fr); gap: 8px; min-width: 0; flex: 1; cursor: pointer; }
+.dayplan-time { color: var(--accent); font-size: .73rem; font-weight: 800; line-height: 1.55; white-space: nowrap; padding-top: 1px; }
+.dayplan-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dayplan-title { font-size: .82rem; line-height: 1.4; }
+.dayplan-detail { color: var(--muted); font-size: .76rem; line-height: 1.55; }
+.dayplan-item.is-done { border-color: color-mix(in srgb, var(--good) 42%, var(--border)); background: color-mix(in srgb, var(--good) 8%, var(--page)); }
+.dayplan-item.is-done .dayplan-title { color: var(--good); }
+.dayplan-item.is-done .dayplan-detail { opacity: .75; }
+.dayplan-note { margin: 12px 0 0; padding: 9px 12px; border-left: 3px solid color-mix(in srgb, var(--accent) 65%, transparent); border-radius: 0 10px 10px 0; background: var(--soft); color: var(--text); font-size: .78rem; line-height: 1.65; }
+.dayplan-card .form-status { min-height: 0; margin-top: 6px; }
+
+/* ===== 每周复盘卡 ===== */
+.weekly-head { align-items: center; }
+.weekly-subtitle { max-width: 780px; }
+.week-meta { margin: -4px 0 12px; color: var(--accent); font-weight: 700; }
+.weekly-form { display: grid; gap: 8px; }
+.weekly-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.weekly-block { min-width: 0; margin: 0; padding: 12px 14px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--page); }
+.weekly-block legend { padding: 0 6px; margin-left: -4px; font-size: .86rem; font-weight: 800; color: var(--text); }
+.weekly-block > .hint { margin-bottom: 10px; }
+.weekly-goals { grid-column: 1 / -1; }
+.completion-line { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-top: 10px; font-size: .82rem; font-weight: 700; }
+.completion-line input { width: 74px !important; min-height: 36px !important; padding: 5px 8px !important; text-align: center; font-weight: 800; }
+.completion-total { color: var(--muted); }
+.completion-rate { margin-left: auto; color: var(--accent); font-size: .84rem; }
+.completion-track { height: 8px; border-radius: 999px; background: var(--soft); overflow: hidden; margin-top: 10px; }
+.completion-track i { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--accent); transition: width .2s ease; }
+.score-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.score-field { display: grid; gap: 4px; font-size: .76rem; font-weight: 700; color: var(--muted); min-width: 0; }
+.score-field small { font-weight: 600; color: var(--muted); font-size: .69rem; }
+.score-field input { min-height: 36px !important; padding: 5px 7px !important; text-align: center; font-weight: 800; }
+.loss-options { display: grid; gap: 8px; margin-top: 8px; }
+.loss-options label { display: flex; align-items: center; gap: 8px; padding: 8px 9px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); cursor: pointer; font-size: .8rem; }
+.loss-options label:has(input:checked) { border-color: var(--accent); background: var(--soft); }
+.loss-options input { flex: 0 0 auto; width: 16px; height: 16px; accent-color: var(--accent); }
+.loss-options b { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 3px; border-radius: 6px; background: var(--soft); color: var(--accent); font-size: .75rem; }
+.weekly-block > label { display: block; margin-top: 8px; color: var(--muted); font-size: .76rem; font-weight: 700; }
+.weekly-block input:not([type="radio"]):not([type="number"]) { margin-top: 5px; }
+.wrongs-count { display: flex !important; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--text) !important; font-size: .82rem !important; }
+.wrongs-count input { width: 80px !important; margin: 0 !important; min-height: 36px !important; padding: 5px 8px !important; text-align: center; font-weight: 800; }
+.week-goal-fields { display: grid; gap: 8px; margin-top: 8px; }
+.week-goal-fields label { display: flex; align-items: center; gap: 9px; }
+.week-goal-fields span { display: grid; place-items: center; flex: 0 0 25px; width: 25px; height: 25px; border-radius: 8px; background: var(--soft); color: var(--accent); font-weight: 800; font-size: .82rem; }
+.week-goal-fields input { min-height: 38px; }
+.weekly-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 2px; }
+.weekly-actions .form-status { flex: 1 1 180px; min-height: 0; margin: 0; }
+.weekly-saved-at { margin-left: auto; }
+@media (max-width: 960px) { .dayplan-list { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .weekly-grid { grid-template-columns: 1fr; } .score-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .weekly-saved-at { margin-left: 0; width: 100%; } }
+@media (max-width: 620px) {
+  .dayplan-date-nav, .week-nav { width: 100%; justify-content: space-between; }
+  .dayplan-date-nav strong, .week-nav strong { flex: 1 1 150px; min-width: 0; font-size: .84rem; }
+  .dayplan-tabs { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dayplan-tools { align-items: stretch; }
+  .dayplan-label { grid-template-columns: 78px minmax(0, 1fr); }
+}

@@ -2084,6 +2084,8 @@ app.post("/api/admin/questions/:id/restore", requireAdmin, async (req, res) => {
 const SPRINT_SUBJECTS = ["语文", "数学", "英语", "专业课", "其他"];
 const SPRINT_PRIORITIES = ["high", "medium", "low"];
 const SPRINT_GOAL_LEVELS = ["target", "reach", "match", "safety"];
+const SPRINT_PLAN_TYPES = ["standard", "minimum", "saturday", "sunday"];
+const SPRINT_LOSS_TYPES = ["A", "B", "C"];
 const SPRINT_DEFAULT_SETTINGS = { exam_name: "2027年重庆高职分类考试", exam_date: "2027-03-15", target_score: null, target_school: "" };
 
 function sprintToday() {
@@ -2107,6 +2109,17 @@ function sprintDaysBetween(a, b) {
     const [ay, am, ad] = a.split("-").map(Number);
     const [by, bm, bd] = b.split("-").map(Number);
     return Math.round((Date.UTC(ay, am - 1, ad) - Date.UTC(by, bm - 1, bd)) / 86400000);
+}
+function sprintMondayOf(value) {
+    const [year, month, day] = value.split("-").map(Number);
+    const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+    return sprintAddDays(value, -((weekday + 6) % 7));
+}
+function sprintOptionalInteger(raw, label, min, max) {
+    if (raw === null || raw === undefined || raw === "") return { ok: true, value: null };
+    const value = Number(raw);
+    if (!Number.isInteger(value) || value < min || value > max) return { ok: false, message: `${label}需为 ${min} 至 ${max} 的整数` };
+    return { ok: true, value };
 }
 function sprintStreak(dates, today) {
     const set = new Set(dates);
@@ -2160,7 +2173,19 @@ async function loadSprintState(userId) {
         tasks_overdue: tasks.filter(task => !task.is_done && task.due_date && task.due_date < today).length
     };
     const daysLeft = settings.exam_date ? sprintDaysBetween(settings.exam_date, today) : null;
-    return { today, settings, stats, checkins, tasks, notes, goals, days_left: daysLeft };
+    const [dayPlanRows] = await db.query("SELECT id, DATE_FORMAT(plan_date, '%Y-%m-%d') AS date, plan_type, checked_keys, updated_at FROM sprint_day_plans WHERE user_id = ? ORDER BY plan_date ASC, updated_at ASC", [userId]);
+    const dayPlans = dayPlanRows.map(row => {
+        let keys = [];
+        try { const parsed = JSON.parse(row.checked_keys || "[]"); if (Array.isArray(parsed)) keys = parsed.filter(key => typeof key === "string"); } catch (_) { /* ignore malformed old value */ }
+        return { id: row.id, date: row.date, plan_type: row.plan_type, checked_keys: keys, updated_at: row.updated_at };
+    });
+    const [weeklyReviews] = await db.query(
+        `SELECT DATE_FORMAT(week_start, '%Y-%m-%d') AS week_start, plan_completed, chinese_score, math_score, english_score, professional_score,
+                biggest_loss_type, wrongs_cleared, remaining_questions, next_week_1, next_week_2, next_week_3, updated_at
+         FROM sprint_weekly_reviews WHERE user_id = ? ORDER BY week_start ASC`,
+        [userId]
+    );
+    return { today, settings, stats, checkins, tasks, notes, goals, day_plans: dayPlans, weekly_reviews: weeklyReviews, days_left: daysLeft };
 }
 
 app.get("/api/sprint", requireLogin, async (req, res) => {
@@ -2169,7 +2194,102 @@ app.get("/api/sprint", requireLogin, async (req, res) => {
         res.json({ success: true, data });
     } catch (error) {
         console.error("读取高考冲刺数据失败：", error);
-        res.status(500).json({ success: false, message: "读取高考冲刺数据失败，请确认已执行 migrations/014_sprint_zone.sql 与 015_sprint_daily_metrics.sql" });
+        res.status(500).json({ success: false, message: "读取高考冲刺数据失败，请确认已执行 migrations/014_sprint_zone.sql、015_sprint_daily_metrics.sql 与 017_sprint_plans.sql" });
+    }
+});
+
+app.put("/api/sprint/day-plan", requireLogin, async (req, res) => {
+    try {
+        const date = String(req.body.date || "");
+        if (!sprintIsDate(date)) return res.status(400).json({ success: false, message: "日期格式无效" });
+        if (date > sprintToday()) return res.status(400).json({ success: false, message: "只能记录今天或过去日期的每日安排" });
+        const planType = String(req.body.plan_type || "");
+        if (!SPRINT_PLAN_TYPES.includes(planType)) return res.status(400).json({ success: false, message: "每日安排类型无效" });
+        if (!Array.isArray(req.body.checked_keys)) return res.status(400).json({ success: false, message: "已勾选项目格式无效" });
+        if (req.body.checked_keys.length > 40) return res.status(400).json({ success: false, message: "已勾选项目数量过多" });
+        const keys = [];
+        for (const item of req.body.checked_keys) {
+            if (typeof item !== "string") return res.status(400).json({ success: false, message: "已勾选项目格式无效" });
+            const key = item.trim();
+            if (!/^[a-z0-9_]{1,40}$/.test(key)) return res.status(400).json({ success: false, message: "已勾选项目名称无效" });
+            if (!keys.includes(key)) keys.push(key);
+        }
+        await db.query(
+            `INSERT INTO sprint_day_plans (user_id, plan_date, plan_type, checked_keys) VALUES (?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE checked_keys = VALUES(checked_keys), updated_at = CURRENT_TIMESTAMP`,
+            [req.session.user.id, date, planType, JSON.stringify(keys)]
+        );
+        res.json({ success: true, message: "每日安排已保存", data: { date, plan_type: planType, checked_keys: keys } });
+    } catch (error) {
+        console.error("保存每日安排失败：", error);
+        res.status(500).json({ success: false, message: "保存每日安排失败，请确认已执行 migrations/017_sprint_plans.sql" });
+    }
+});
+
+app.put("/api/sprint/weekly-review", requireLogin, async (req, res) => {
+    try {
+        const rawWeekStart = String(req.body.week_start || "");
+        if (!sprintIsDate(rawWeekStart)) return res.status(400).json({ success: false, message: "复盘周日期格式无效" });
+        const weekStart = sprintMondayOf(rawWeekStart);
+        const fields = [
+            ["plan_completed", "计划完成数", 0, 36],
+            ["chinese_score", "语文分数", 0, 150],
+            ["math_score", "数学分数", 0, 120],
+            ["english_score", "英语分数", 0, 100],
+            ["professional_score", "专业分数", 0, 380],
+            ["wrongs_cleared", "已清错题数", 0, 9999]
+        ];
+        const values = [];
+        for (const [key, label, min, max] of fields) {
+            const parsed = sprintOptionalInteger(req.body[key], label, min, max);
+            if (!parsed.ok) return res.status(400).json({ success: false, message: parsed.message });
+            values.push(parsed.value);
+        }
+        const lossRaw = String(req.body.biggest_loss_type ?? "").trim().toUpperCase();
+        if (lossRaw && !SPRINT_LOSS_TYPES.includes(lossRaw)) return res.status(400).json({ success: false, message: "最大失分类型需为 A、B 或 C" });
+        const biggestLossType = lossRaw || null;
+        const textFields = [
+            ["remaining_questions", "需问老师的题号", 500],
+            ["next_week_1", "下周第 1 件事", 300],
+            ["next_week_2", "下周第 2 件事", 300],
+            ["next_week_3", "下周第 3 件事", 300]
+        ];
+        const textValues = [];
+        for (const [key, label, max] of textFields) {
+            const value = String(req.body[key] ?? "").trim();
+            if (value.length > max) return res.status(400).json({ success: false, message: `${label}不能超过 ${max} 个字符` });
+            textValues.push(value || null);
+        }
+        const [planCompleted, chineseScore, mathScore, englishScore, professionalScore, wrongsCleared] = values;
+        const [remainingQuestions, nextWeek1, nextWeek2, nextWeek3] = textValues;
+        await db.query(
+            `INSERT INTO sprint_weekly_reviews
+                (user_id, week_start, plan_completed, chinese_score, math_score, english_score, professional_score, biggest_loss_type, wrongs_cleared, remaining_questions, next_week_1, next_week_2, next_week_3)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE
+                plan_completed = VALUES(plan_completed), chinese_score = VALUES(chinese_score), math_score = VALUES(math_score),
+                english_score = VALUES(english_score), professional_score = VALUES(professional_score), biggest_loss_type = VALUES(biggest_loss_type),
+                wrongs_cleared = VALUES(wrongs_cleared), remaining_questions = VALUES(remaining_questions),
+                next_week_1 = VALUES(next_week_1), next_week_2 = VALUES(next_week_2), next_week_3 = VALUES(next_week_3), updated_at = CURRENT_TIMESTAMP`,
+            [req.session.user.id, weekStart, planCompleted, chineseScore, mathScore, englishScore, professionalScore, biggestLossType, wrongsCleared, remainingQuestions, nextWeek1, nextWeek2, nextWeek3]
+        );
+        res.json({ success: true, message: "每周复盘卡已保存", data: { week_start: weekStart } });
+    } catch (error) {
+        console.error("保存每周复盘卡失败：", error);
+        res.status(500).json({ success: false, message: "保存每周复盘卡失败，请确认已执行 migrations/017_sprint_plans.sql" });
+    }
+});
+
+app.delete("/api/sprint/weekly-review/:week_start", requireLogin, async (req, res) => {
+    try {
+        const rawWeekStart = String(req.params.week_start || "");
+        if (!sprintIsDate(rawWeekStart)) return res.status(400).json({ success: false, message: "复盘周日期格式无效" });
+        const weekStart = sprintMondayOf(rawWeekStart);
+        await db.query("DELETE FROM sprint_weekly_reviews WHERE user_id = ? AND week_start = ?", [req.session.user.id, weekStart]);
+        res.json({ success: true, message: "本周复盘卡已清空" });
+    } catch (error) {
+        console.error("清空每周复盘卡失败：", error);
+        res.status(500).json({ success: false, message: "清空每周复盘卡失败，请确认已执行 migrations/017_sprint_plans.sql" });
     }
 });
 

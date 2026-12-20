@@ -8,7 +8,7 @@
 <script src="/theme-boot.js"></script>
 <link rel="stylesheet" href="/styles/color-themes.css">
 <link rel="stylesheet" href="/styles/app-shell.css?v=20261214">
-<link rel="stylesheet" href="/gaokao.css?v=20261219d">
+<link rel="stylesheet" href="/gaokao.css?v=20261220a">
 <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=1">
 <link rel="apple-touch-icon" href="/favicon.png?v=1">
 </head>
@@ -171,6 +171,106 @@
         </section>
     </div>
 
+    <section class="sprint-card daily-plan-card" aria-labelledby="dailyPlanTitle">
+        <div class="card-header dayplan-head">
+            <div>
+                <p class="eyebrow">DAILY PLAN</p>
+                <h2 id="dailyPlanTitle">每日安排</h2>
+                <p class="hint">按手册第 2 章：标准日、保底版、周六检测日、周日休息日。勾选今天做完的每一块。</p>
+            </div>
+            <div class="dayplan-date-nav" aria-label="切换每日安排日期">
+                <button type="button" id="prevPlanDay" class="icon-btn" aria-label="前一天">‹</button>
+                <strong id="dayPlanDateLabel">—</strong>
+                <button type="button" id="nextPlanDay" class="icon-btn" aria-label="后一天" disabled>›</button>
+                <button type="button" id="todayPlanBtn" class="sprint-btn sprint-btn-ghost sprint-btn-small">今天</button>
+            </div>
+        </div>
+        <div class="dayplan-tools">
+            <div id="dayPlanTabs" class="dayplan-tabs" role="group" aria-label="每日安排类型">
+                <button type="button" data-plan="standard" aria-pressed="false">标准日</button>
+                <button type="button" data-plan="minimum" aria-pressed="false">保底版</button>
+                <button type="button" data-plan="saturday" aria-pressed="false">周六检测</button>
+                <button type="button" data-plan="sunday" aria-pressed="false">周日休息</button>
+            </div>
+            <span id="dayPlanProgressText" class="pill">已完成 0 / 0 项</span>
+        </div>
+        <p id="dayPlanIntro" class="hint dayplan-intro"></p>
+        <ul id="dayPlanList" class="dayplan-list"></ul>
+        <p id="dayPlanNote" class="dayplan-note"></p>
+        <p id="dayPlanFeedback" class="form-status" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="sprint-card weekly-review-card" aria-labelledby="weeklyReviewTitle">
+        <div class="card-header weekly-head">
+            <div>
+                <p class="eyebrow">WEEKLY REVIEW</p>
+                <h2 id="weeklyReviewTitle">每周复盘卡</h2>
+                <p class="hint weekly-subtitle">只和上周的自己比：完成率是否稳定、同一种错因是否减少、能否不看答案讲出思路。</p>
+            </div>
+            <div class="week-nav" aria-label="切换复盘周">
+                <button type="button" id="prevWeek" class="icon-btn" aria-label="上一周">‹</button>
+                <strong id="weekRangeLabel">—</strong>
+                <button type="button" id="nextWeek" class="icon-btn" aria-label="下一周">›</button>
+                <button type="button" id="currentWeekBtn" class="sprint-btn sprint-btn-ghost sprint-btn-small">回到本周</button>
+            </div>
+        </div>
+        <p id="weekMeta" class="week-meta hint"></p>
+        <form id="weeklyReviewForm" class="weekly-form" autocomplete="off">
+            <div class="weekly-grid">
+                <fieldset class="weekly-block">
+                    <legend>计划完成率</legend>
+                    <p class="hint">六类核心任务（早读、语文、数学、英语、下午、晚间）按 6 天计，共 36 格。</p>
+                    <div class="completion-line">
+                        <label for="weekPlanCompleted">完成</label>
+                        <input id="weekPlanCompleted" type="number" min="0" max="36" step="1" inputmode="numeric" placeholder="0">
+                        <span class="completion-total">/ 36 项</span>
+                        <strong id="weekCompletionRate" class="completion-rate">—</strong>
+                    </div>
+                    <div class="completion-track" aria-hidden="true"><i id="weekCompletionBar"></i></div>
+                </fieldset>
+                <fieldset class="weekly-block">
+                    <legend>本周检测</legend>
+                    <p class="hint">没有考的科目可以留空。</p>
+                    <div class="score-grid">
+                        <label class="score-field"><span>语文 <small>/ 150</small></span><input id="weekChineseScore" type="number" min="0" max="150" step="1" inputmode="numeric" placeholder="—"></label>
+                        <label class="score-field"><span>数学 <small>/ 120</small></span><input id="weekMathScore" type="number" min="0" max="120" step="1" inputmode="numeric" placeholder="—"></label>
+                        <label class="score-field"><span>英语 <small>/ 100</small></span><input id="weekEnglishScore" type="number" min="0" max="100" step="1" inputmode="numeric" placeholder="—"></label>
+                        <label class="score-field"><span>专业 <small>/ 380</small></span><input id="weekProfessionalScore" type="number" min="0" max="380" step="1" inputmode="numeric" placeholder="—"></label>
+                    </div>
+                </fieldset>
+                <fieldset class="weekly-block">
+                    <legend>最大失分类型</legend>
+                    <div class="loss-options" role="radiogroup" aria-label="最大失分类型">
+                        <label><input type="radio" name="weekLossType" value="A"><span><b>A</b> 知识不会</span></label>
+                        <label><input type="radio" name="weekLossType" value="B"><span><b>B</b> 会但做错</span></label>
+                        <label><input type="radio" name="weekLossType" value="C"><span><b>C</b> 审题/表达/时间</span></label>
+                    </div>
+                </fieldset>
+                <fieldset class="weekly-block">
+                    <legend>已清错题</legend>
+                    <label class="wrongs-count" for="weekWrongsCleared">重新做对 <input id="weekWrongsCleared" type="number" min="0" max="9999" step="1" inputmode="numeric" placeholder="0"> 题</label>
+                    <label for="weekRemainingQuestions">仍然不会、需要问老师的题号</label>
+                    <input id="weekRemainingQuestions" maxlength="500" placeholder="例如：P35 第 12 题、函数专题第 3 题">
+                </fieldset>
+                <fieldset class="weekly-block weekly-goals">
+                    <legend>下周只改 3 件事</legend>
+                    <div class="week-goal-fields">
+                        <label><span>1</span><input id="weekGoal1" maxlength="300" placeholder="下周要改的第一件事"></label>
+                        <label><span>2</span><input id="weekGoal2" maxlength="300" placeholder="下周要改的第二件事"></label>
+                        <label><span>3</span><input id="weekGoal3" maxlength="300" placeholder="下周要改的第三件事"></label>
+                    </div>
+                </fieldset>
+            </div>
+            <p id="weeklyReviewError" class="form-error" role="alert"></p>
+            <div class="weekly-actions">
+                <button type="submit" id="saveWeeklyReview" class="sprint-btn sprint-btn-primary">保存本周复盘卡</button>
+                <button type="button" id="clearWeeklyReview" class="sprint-btn sprint-btn-ghost">清空本卡</button>
+                <span id="weeklyReviewStatus" class="form-status" role="status" aria-live="polite"></span>
+                <span id="weeklyReviewSavedAt" class="hint weekly-saved-at"></span>
+            </div>
+        </form>
+    </section>
+
     <div class="sprint-grid sprint-grid-lower">
         <section class="sprint-card sprint-notes" aria-labelledby="notesTitle">
             <div class="card-header">
@@ -255,6 +355,6 @@
 </dialog>
 
 <script src="/sprint-colleges.js?v=20261219"></script>
-<script src="/gaokao.js?v=20261219e" defer></script>
+<script src="/gaokao.js?v=20261220a" defer></script>
 </body>
 </html>

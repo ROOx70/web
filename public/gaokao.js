@@ -24,12 +24,75 @@
         "查招生章程至少看 8 项：院校代号、办学性质、学历层次、对应技能科类、计划与学费、校区、身体条件、录取规则。"
     ];
 
+    const DAY_PLAN_TEMPLATES = {
+        standard: {
+            label: "标准日",
+            intro: "周一至周六标准日：建议从 2026-12-21（周一）开始，每周 6 天、周日休息。前 7 天下午如果觉得满，可先按保底版；学校或老师已有安排时，优先按老师进度。",
+            note: "表内纯学习时间约 7.5—8 小时，已含较长午休、运动、自由和 8.5 小时睡眠。能长期完成的标准日，比偶尔一天学 14 小时更有用。",
+            items: [
+                { key: "s01", time: "07:00—07:20", title: "起床、洗漱、喝水", detail: "拉开窗帘，简单拉伸；不在床上刷手机。" },
+                { key: "s02", time: "07:20—07:50", title: "早读：语文 + 英语", detail: "语文 15 分钟背默古诗文；英语 15 分钟读背单词、短语和交际表达。要出声或动笔。" },
+                { key: "s03", time: "07:50—08:30", title: "早餐、家务", detail: "吃完再回书桌；手机留在客厅或交给家人。" },
+                { key: "s04", time: "08:30—10:00", title: "语文主课（90 分钟）", detail: "按当周主线走：基础 → 例题/阅读 → 独立练 → 订正。最后 10 分钟写“今天最难的一点”。" },
+                { key: "s05", time: "10:00—10:20", title: "离开座位休息", detail: "喝水、看远处、走动；休息时不打开短视频。" },
+                { key: "s06", time: "10:20—11:50", title: "数学主课（90 分钟）", detail: "先复习公式/例题，再做基础题；错题当场订正，标出错因 A/B/C。" },
+                { key: "s07", time: "11:50—14:00", title: "午饭、散步、午睡", detail: "午睡 20—30 分钟即可；醒后洗脸、喝水再开始。" },
+                { key: "s08", time: "14:00—15:00", title: "英语主课（60 分钟）", detail: "约 20 分钟词汇（新旧混合）+ 25 分钟阅读/题型训练 + 10 分钟整理错题和表达。" },
+                { key: "s09", time: "15:00—15:20", title: "休息", detail: "起身活动，眼睛离开屏幕和书本。" },
+                { key: "s10", time: "15:20—16:10", title: "专业课保温 / 弱项加练", detail: "周一、三、五做职业技能保温（理论或技能，按老师安排）；周二、四给当天最弱的一科补漏。" },
+                { key: "s11", time: "16:10—16:30", title: "休息", detail: "喝水、整理桌面。" },
+                { key: "s12", time: "16:30—17:30", title: "限时小练 + 错题回炉", detail: "做当天主课对应的 20—35 分钟小练；再重做昨天的错题。不会的标记，不死磕。" },
+                { key: "s13", time: "17:30—19:00", title: "晚饭、运动、家务", detail: "快走、拉伸或跳绳 20—30 分钟；做一件家务，让大脑切换状态。" },
+                { key: "s14", time: "19:00—20:15", title: "答疑 / 弱科机动", detail: "有网课、老师答疑就按约定上；没有就只攻当天最弱的一小专题。听完必须独立做题。" },
+                { key: "s15", time: "20:15—20:30", title: "休息", detail: "不刷题、不刷短视频。" },
+                { key: "s16", time: "20:30—21:00", title: "复盘 + 明日计划", detail: "合上答案，口述今天 3 个错误；记下明天最重要的 3 件事；收好桌面。" },
+                { key: "s17", time: "21:00—22:20", title: "自由、洗澡、阅读", detail: "留给家人和兴趣；尽量少看屏幕，不做新题。" },
+                { key: "s18", time: "22:20—22:30", title: "睡前准备", detail: "手机放远，第二天衣服、书本准备好。" },
+                { key: "s19", time: "22:30", title: "睡觉", detail: "保证约 8.5 小时睡眠。睡够，记忆和计算状态才稳。" }
+            ]
+        },
+        minimum: {
+            label: "保底版",
+            intro: "生病、没睡好、情绪低落、家里有事时，用保底版把节奏接上：不是放纵，而是不断线，第二天再回到标准日。",
+            note: "保底版合计约 1 小时 45 分钟。能做就做；连续 3 天以上只能保底，或出现持续失眠、食欲明显变化、情绪难以恢复，请主动告诉家人和班主任，一起调整，而不是硬扛。",
+            items: [
+                { key: "m01", time: "09:00—09:30", title: "语文", detail: "默写/朗读一篇古诗文，或读 1 篇现代文并圈出关键句。" },
+                { key: "m02", time: "09:45—10:25", title: "数学", detail: "做 8—10 道基础题；对答案，只订正最重要 3 道。" },
+                { key: "m03", time: "10:40—11:05", title: "英语", detail: "复习 20 个词/短语，读 1 篇短文或做 5 道交际题。" },
+                { key: "m04", time: "20:30—20:45", title: "复盘", detail: "写一句“今天完成了什么”，准备明天的第一本书。" }
+            ]
+        },
+        saturday: {
+            label: "周六检测",
+            intro: "周六把上午第一段留给“检测”，其余时间用于批改、回炉和本周复盘；检测科目按第 03 章周表轮换。",
+            note: "不要一周七天都在学新课，也不要用“刷了很多题”代替复盘。",
+            items: [
+                { key: "sat01", time: "早晨", title: "", detail: "07:30 前起床，07:40—08:00 轻读；08:30 开始检测。" },
+                { key: "sat02", time: "上午", title: "", detail: "按当周指定科目和规定时长限时完成；中途不翻书、不看答案。" },
+                { key: "sat03", time: "下午", title: "", detail: "批改 → 标注 A/B/C 错因 → 重做最关键的 3—5 题 → 填写周复盘卡。" },
+                { key: "sat04", time: "晚上", title: "", detail: "自由休息，22:30 前睡；不因一次检测失利熬夜补做整本练习。" }
+            ]
+        },
+        sunday: {
+            label: "周日休息",
+            intro: "周日不排新课、不排整套考试。休息不是奖励，是让大脑完成记忆整理的必要环节。",
+            note: "如果某周确实落下很多，周日下午最多补 60 分钟“错题回炉”，不要把周日变回第七个学习日。",
+            items: [
+                { key: "sun01", time: "早晨", title: "", detail: "睡到自然醒，但尽量不晚于 08:30；吃一顿不赶时间的早餐。" },
+                { key: "sun02", time: "上午", title: "", detail: "09:30—10:10 轻复盘：翻本周错题，合上答案口述思路；不学新章节。" },
+                { key: "sun03", time: "下午", title: "", detail: "自由安排：运动、家务、朋友、兴趣，尽量到户外走走。" },
+                { key: "sun04", time: "晚上", title: "", detail: "收好下周资料，确认周一第一科；22:30 前睡，迎接新一周。" }
+            ]
+        }
+    };
+
     const state = {
         today: "", settings: { exam_name: "", exam_date: "", target_score: null, target_school: "" },
         stats: {}, checkins: [], tasks: [], notes: [], goals: [], daysLeft: null,
         calendarMonth: "", selectedDate: "", taskFilter: "all", taskEditId: null,
         collegeLimit: 12, collegeFilters: { level: "", nature: "", category: "", search: "", onlyMarked: false },
-        growthRange: 14, editorScore: null, editorProgress: null
+        growthRange: 14, editorScore: null, editorProgress: null,
+        dayPlans: [], weeklyReviews: [], selectedPlanType: "", weekStart: ""
     };
 
     function setTheme(theme) {
@@ -67,6 +130,40 @@
     function dateDiff(a, b) { const [ay, am, ad] = a.split("-").map(Number); const [by, bm, bd] = b.split("-").map(Number); return Math.round((Date.UTC(ay, am - 1, ad) - Date.UTC(by, bm - 1, bd)) / 86400000); }
     function prettyDate(dateString) { if (!dateString) return ""; const [year, month, day] = dateString.split("-").map(Number); return `${year}年${month}月${day}日`; }
     function formatStamp(value) { if (!value) return ""; const date = new Date(value); if (Number.isNaN(date.getTime())) return String(value); return date.toLocaleString("zh-CN", { hour12: false }); }
+    function weekdayLabel(dateString) { const [year, month, day] = dateString.split("-").map(Number); return ["周日", "周一", "周二", "周三", "周四", "周五", "周六"][new Date(year, month - 1, day).getDay()]; }
+    function mondayOf(dateString) { return addDays(dateString, -weekdayMondayFirst(dateString)); }
+    function defaultPlanTypeForDate(dateString) {
+        const [year, month, day] = dateString.split("-").map(Number);
+        const weekday = new Date(year, month - 1, day).getDay();
+        return weekday === 6 ? "saturday" : weekday === 0 ? "sunday" : "standard";
+    }
+    function choosePlanTypeForDate(dateString) {
+        const rows = state.dayPlans.filter((plan) => plan.date === dateString);
+        if (rows.length) {
+            rows.sort((a, b) => String(a.updated_at || "").localeCompare(String(b.updated_at || "")) || Number(a.id || 0) - Number(b.id || 0));
+            state.selectedPlanType = rows[rows.length - 1].plan_type;
+        } else {
+            state.selectedPlanType = defaultPlanTypeForDate(dateString);
+        }
+        if (!DAY_PLAN_TEMPLATES[state.selectedPlanType]) state.selectedPlanType = "standard";
+    }
+    function formatWeekRange(weekStart) {
+        const end = addDays(weekStart, 6);
+        const [startYear, startMonth, startDay] = weekStart.split("-").map(Number);
+        const [endYear, endMonth, endDay] = end.split("-").map(Number);
+        const left = `${startYear}年${startMonth}月${startDay}日`;
+        const right = startYear === endYear ? `${endMonth}月${endDay}日` : `${endYear}年${endMonth}月${endDay}日`;
+        return `${left} — ${right}`;
+    }
+    function weekRoadmapLabel(weekStart) {
+        const planStart = "2026-12-21";
+        const weekOffset = Math.round(dateDiff(weekStart, planStart) / 7);
+        if (weekOffset < 0) return `准备周 · 12 周路线从 2026年12月21日开始，还有 ${-weekOffset} 周`;
+        if (weekOffset === 0) return "手册 12 周路线 · 第 1 周";
+        if (weekOffset < 12) return `手册 12 周路线 · 第 ${weekOffset + 1} 周`;
+        if (weekOffset === 12) return "第 13 周 · 冲刺路线结束，按学校安排保温";
+        return "12 周路线之后 · 按学校安排保温";
+    }
 
     function tag(text, extraClass = "") {
         const el = document.createElement("span");
@@ -83,9 +180,13 @@
         state.tasks = data.tasks || [];
         state.notes = data.notes || [];
         state.goals = data.goals || [];
+        state.dayPlans = data.day_plans || [];
+        state.weeklyReviews = data.weekly_reviews || [];
         state.daysLeft = data.days_left;
         if (!state.calendarMonth) state.calendarMonth = state.today.slice(0, 7);
         if (!state.selectedDate) state.selectedDate = state.today;
+        if (!state.selectedPlanType) choosePlanTypeForDate(state.selectedDate);
+        if (!state.weekStart) state.weekStart = mondayOf(state.today);
     }
 
     async function load() {
@@ -104,6 +205,8 @@
         renderGrowthChart();
         renderCalendar();
         renderCheckinEditor(true);
+        renderDayPlan();
+        renderWeeklyReview();
         renderTasks();
         renderNotes();
         renderColleges();
@@ -425,9 +528,12 @@
             button.setAttribute("aria-label", `${prettyDate(date)}${date === state.today ? "，今天" : ""}${isChecked ? "，已打卡" : "，未打卡"}${future ? "，未来日期不可打卡" : ""}`);
             if (!future) button.addEventListener("click", () => {
                 state.selectedDate = date;
+                state.calendarMonth = date.slice(0, 7);
+                choosePlanTypeForDate(date);
                 $("checkinFeedback").textContent = "";
                 renderCalendar();
                 renderCheckinEditor(true);
+                renderDayPlan();
             });
             grid.appendChild(button);
         }
@@ -834,6 +940,241 @@
         }
     }
     $("collegeToggleBtn").addEventListener("click", () => setCollegePanel($("collegePanel").hidden));
+
+    /* ---------- 每日安排 ---------- */
+    function updateDayPlanProgress(total, done) {
+        $("dayPlanProgressText").textContent = `已完成 ${done} / ${total} 项`;
+    }
+
+    function renderDayPlan() {
+        if (!state.selectedDate) return;
+        if (!state.selectedPlanType) choosePlanTypeForDate(state.selectedDate);
+        const template = DAY_PLAN_TEMPLATES[state.selectedPlanType] || DAY_PLAN_TEMPLATES.standard;
+        const feedback = $("dayPlanFeedback");
+        feedback.textContent = "";
+        feedback.classList.remove("is-error");
+        $("dayPlanDateLabel").textContent = `${prettyDate(state.selectedDate)}（${state.selectedDate === state.today ? "今天 · " : ""}${weekdayLabel(state.selectedDate)}）`;
+        $("nextPlanDay").disabled = state.selectedDate >= state.today;
+        $("todayPlanBtn").disabled = state.selectedDate === state.today;
+        document.querySelectorAll("#dayPlanTabs [data-plan]").forEach((button) => {
+            const active = button.dataset.plan === state.selectedPlanType;
+            button.classList.toggle("is-active", active);
+            button.setAttribute("aria-pressed", String(active));
+        });
+        $("dayPlanIntro").textContent = template.intro;
+        $("dayPlanNote").textContent = template.note;
+        const row = state.dayPlans.find((plan) => plan.date === state.selectedDate && plan.plan_type === state.selectedPlanType);
+        const checked = new Set(row ? row.checked_keys : []);
+        const list = $("dayPlanList");
+        list.replaceChildren();
+        let done = 0;
+        for (const item of template.items) {
+            const isDone = checked.has(item.key);
+            if (isDone) done++;
+            const itemElement = document.createElement("li");
+            itemElement.className = "dayplan-item" + (isDone ? " is-done" : "");
+            const input = document.createElement("input");
+            input.type = "checkbox";
+            input.id = `dayPlan_${item.key}`;
+            input.value = item.key;
+            input.checked = isDone;
+            const label = document.createElement("label");
+            label.htmlFor = input.id;
+            label.className = "dayplan-label";
+            const time = document.createElement("span");
+            time.className = "dayplan-time";
+            time.textContent = item.time;
+            const main = document.createElement("span");
+            main.className = "dayplan-main";
+            if (item.title) {
+                const title = document.createElement("strong");
+                title.className = "dayplan-title";
+                title.textContent = item.title;
+                main.appendChild(title);
+            }
+            const detail = document.createElement("span");
+            detail.className = "dayplan-detail";
+            detail.textContent = item.detail;
+            main.appendChild(detail);
+            label.append(time, main);
+            input.addEventListener("change", async () => {
+                itemElement.classList.toggle("is-done", input.checked);
+                const keys = [...list.querySelectorAll('input[type="checkbox"]:checked')].map((box) => box.value);
+                updateDayPlanProgress(template.items.length, keys.length);
+                list.querySelectorAll('input[type="checkbox"]').forEach((box) => { box.disabled = true; });
+                feedback.classList.remove("is-error");
+                feedback.textContent = "正在保存…";
+                try {
+                    await api("/api/sprint/day-plan", { method: "PUT", body: JSON.stringify({ date: state.selectedDate, plan_type: state.selectedPlanType, checked_keys: keys }) });
+                    await load();
+                    $("dayPlanFeedback").textContent = "已保存";
+                } catch (error) {
+                    input.checked = !input.checked;
+                    itemElement.classList.toggle("is-done", input.checked);
+                    list.querySelectorAll('input[type="checkbox"]').forEach((box) => { box.disabled = false; });
+                    feedback.textContent = error.message;
+                    feedback.classList.add("is-error");
+                }
+            });
+            itemElement.append(input, label);
+            list.appendChild(itemElement);
+        }
+        updateDayPlanProgress(template.items.length, done);
+    }
+
+    function shiftPlanDay(delta) {
+        const next = addDays(state.selectedDate, delta);
+        if (next > state.today) return;
+        state.selectedDate = next;
+        state.calendarMonth = next.slice(0, 7);
+        choosePlanTypeForDate(next);
+        $("checkinFeedback").textContent = "";
+        renderCalendar();
+        renderCheckinEditor(true);
+        renderDayPlan();
+    }
+
+    $("prevPlanDay").addEventListener("click", () => shiftPlanDay(-1));
+    $("nextPlanDay").addEventListener("click", () => shiftPlanDay(1));
+    $("todayPlanBtn").addEventListener("click", () => {
+        state.selectedDate = state.today;
+        state.calendarMonth = state.today.slice(0, 7);
+        choosePlanTypeForDate(state.today);
+        $("checkinFeedback").textContent = "";
+        renderCalendar();
+        renderCheckinEditor(true);
+        renderDayPlan();
+    });
+    document.querySelectorAll("#dayPlanTabs [data-plan]").forEach((button) => {
+        button.addEventListener("click", async () => {
+            const type = button.dataset.plan;
+            if (!DAY_PLAN_TEMPLATES[type] || state.selectedPlanType === type) return;
+            state.selectedPlanType = type;
+            const row = state.dayPlans.find((plan) => plan.date === state.selectedDate && plan.plan_type === type);
+            renderDayPlan();
+            const feedback = $("dayPlanFeedback");
+            feedback.textContent = "正在切换安排…";
+            try {
+                await api("/api/sprint/day-plan", { method: "PUT", body: JSON.stringify({ date: state.selectedDate, plan_type: type, checked_keys: row ? row.checked_keys : [] }) });
+                await load();
+                $("dayPlanFeedback").textContent = `已切换到${DAY_PLAN_TEMPLATES[type].label}`;
+            } catch (error) {
+                feedback.textContent = error.message;
+                feedback.classList.add("is-error");
+            }
+        });
+    });
+
+    /* ---------- 每周复盘卡 ---------- */
+    function updateWeekCompletionPreview() {
+        const raw = $("weekPlanCompleted").value.trim();
+        let text = "—";
+        let width = 0;
+        if (raw !== "") {
+            const value = Number(raw);
+            if (Number.isInteger(value) && value >= 0 && value <= 36) {
+                width = Math.round((value / 36) * 100);
+                text = `完成率约 ${width}%`;
+            } else {
+                text = "请输入 0–36";
+            }
+        }
+        $("weekCompletionRate").textContent = text;
+        $("weekCompletionBar").style.width = `${width}%`;
+    }
+
+    function renderWeeklyReview() {
+        const thisWeek = mondayOf(state.today);
+        if (!state.weekStart) state.weekStart = thisWeek;
+        const record = state.weeklyReviews.find((review) => review.week_start === state.weekStart) || null;
+        $("weekRangeLabel").textContent = formatWeekRange(state.weekStart);
+        $("weekMeta").textContent = weekRoadmapLabel(state.weekStart);
+        $("prevWeek").disabled = false;
+        $("nextWeek").disabled = state.weekStart >= thisWeek;
+        $("currentWeekBtn").disabled = state.weekStart === thisWeek;
+        const setValue = (id, value) => { $(id).value = value === null || value === undefined ? "" : String(value); };
+        setValue("weekPlanCompleted", record && record.plan_completed);
+        setValue("weekChineseScore", record && record.chinese_score);
+        setValue("weekMathScore", record && record.math_score);
+        setValue("weekEnglishScore", record && record.english_score);
+        setValue("weekProfessionalScore", record && record.professional_score);
+        setValue("weekWrongsCleared", record && record.wrongs_cleared);
+        setValue("weekRemainingQuestions", record && record.remaining_questions);
+        setValue("weekGoal1", record && record.next_week_1);
+        setValue("weekGoal2", record && record.next_week_2);
+        setValue("weekGoal3", record && record.next_week_3);
+        document.querySelectorAll('input[name="weekLossType"]').forEach((input) => {
+            input.checked = Boolean(record && record.biggest_loss_type === input.value);
+        });
+        $("weeklyReviewError").textContent = "";
+        $("weeklyReviewStatus").textContent = "";
+        $("weeklyReviewSavedAt").textContent = record && record.updated_at ? `上次保存：${formatStamp(record.updated_at)}` : "本周还没有保存复盘卡";
+        updateWeekCompletionPreview();
+    }
+
+    $("prevWeek").addEventListener("click", () => { state.weekStart = addDays(state.weekStart, -7); renderWeeklyReview(); });
+    $("nextWeek").addEventListener("click", () => { if (state.weekStart < mondayOf(state.today)) { state.weekStart = addDays(state.weekStart, 7); renderWeeklyReview(); } });
+    $("currentWeekBtn").addEventListener("click", () => { state.weekStart = mondayOf(state.today); renderWeeklyReview(); });
+    $("weekPlanCompleted").addEventListener("input", updateWeekCompletionPreview);
+
+    function readWeekNumber(id, label, min, max) {
+        const raw = $(id).value.trim();
+        if (raw === "") return null;
+        const value = Number(raw);
+        if (!Number.isInteger(value) || value < min || value > max) throw new Error(`${label}需为 ${min} 至 ${max} 的整数`);
+        return value;
+    }
+
+    $("weeklyReviewForm").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        $("weeklyReviewError").textContent = "";
+        let body;
+        try {
+            const selectedLoss = document.querySelector('input[name="weekLossType"]:checked');
+            body = {
+                week_start: state.weekStart,
+                plan_completed: readWeekNumber("weekPlanCompleted", "计划完成数", 0, 36),
+                chinese_score: readWeekNumber("weekChineseScore", "语文分数", 0, 150),
+                math_score: readWeekNumber("weekMathScore", "数学分数", 0, 120),
+                english_score: readWeekNumber("weekEnglishScore", "英语分数", 0, 100),
+                professional_score: readWeekNumber("weekProfessionalScore", "专业分数", 0, 380),
+                biggest_loss_type: selectedLoss ? selectedLoss.value : null,
+                wrongs_cleared: readWeekNumber("weekWrongsCleared", "已清错题数", 0, 9999),
+                remaining_questions: $("weekRemainingQuestions").value.trim(),
+                next_week_1: $("weekGoal1").value.trim(),
+                next_week_2: $("weekGoal2").value.trim(),
+                next_week_3: $("weekGoal3").value.trim()
+            };
+        } catch (error) {
+            $("weeklyReviewError").textContent = error.message;
+            return;
+        }
+        const submit = $("saveWeeklyReview");
+        submit.disabled = true;
+        submit.textContent = "保存中…";
+        try {
+            const payload = await api("/api/sprint/weekly-review", { method: "PUT", body: JSON.stringify(body) });
+            await load();
+            $("weeklyReviewStatus").textContent = payload.message || "每周复盘卡已保存";
+        } catch (error) {
+            $("weeklyReviewError").textContent = error.message;
+        } finally {
+            submit.disabled = false;
+            submit.textContent = "保存本周复盘卡";
+        }
+    });
+
+    $("clearWeeklyReview").addEventListener("click", async () => {
+        if (!window.confirm("确定清空这周的复盘卡吗？此操作不能撤销。")) return;
+        $("weeklyReviewError").textContent = "";
+        try {
+            await api(`/api/sprint/weekly-review/${encodeURIComponent(state.weekStart)}`, { method: "DELETE" });
+            await load();
+            $("weeklyReviewStatus").textContent = "本周复盘卡已清空";
+        } catch (error) {
+            $("weeklyReviewError").textContent = error.message;
+        }
+    });
 
     /* ---------- 设置弹窗 ---------- */
     $("openSettingsBtn").addEventListener("click", () => {

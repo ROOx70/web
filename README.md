@@ -31,5 +31,6 @@ npm start
 - `014_sprint_zone.sql`：高考冲刺专区（打卡、任务、笔记、择校目标）。
 - `015_sprint_daily_metrics.sql`：每日状态评分、进度、学习时长。
 - `016_question_types.sql`：题型字段与文本答案字段，支持单选题（含二选项）、多选题、判断题、填空题。
+- `017_sprint_plans.sql`：高考冲刺「每日安排」勾选记录（`sprint_day_plans`）与「每周复盘卡」（`sprint_weekly_reviews`）。
 
 填空题说明：`questions.question_type = 'fill'`，`answer` 保存参考答案（可含文本/公式），`accepted_answers` 保存可接受的等价答案 JSON 数组。判分会做空白、全半角、大小写与常见分隔符归一化；多选题答案按字母集合比较，顺序无关。管理端题目编辑、导入与题库备份均已支持这些题型。
