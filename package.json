@@ -1,13 +1,27 @@
 {
   "name": "personal-quiz-website",
   "version": "1.0.0",
-  "description": "",
+  "description": "面向重庆高职分类考试的个人刷题与备考系统：多题型题库、错题复习、学习分析、高考冲刺计划与每周复盘",
   "main": "server.js",
+  "homepage": "http://47.108.140.73",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ROOx70/web.git"
+  },
   "scripts": {
     "start": "node server.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
-  "keywords": [],
+  "keywords": [
+    "quiz",
+    "exam-preparation",
+    "vocational-education",
+    "chongqing",
+    "gaokao",
+    "study-planner",
+    "express",
+    "mysql"
+  ],
   "author": "",
   "license": "ISC",
   "dependencies": {
